@@ -33,27 +33,18 @@ public class CheckeredBgProvider extends View {
         canvas.clipRect(rect);
         canvas.drawColor(-1);
         canvas.translate(rect.left, rect.top);
-        int i2 = 0;
-        while (true) {
+        for (int i2 = 0; i2 * i < rect.height(); i2++) {
             int i3 = i2 * i;
-            if (i3 >= rect.height()) {
-                canvas.restore();
-                return;
-            }
-            int i4 = 0;
-            while (true) {
+            for (int i4 = 0; i4 * i < rect.width(); i4++) {
                 int i5 = i4 * i;
-                if (i5 < rect.width()) {
-                    int i6 = i5 + i;
-                    int i7 = i3 + i;
-                    if ((i4 % 2 == 0) == (i2 % 2 == 0)) {
-                        canvas.drawRect(i5, i3, i6, i7, paint);
-                    }
-                    i4++;
+                int i6 = i5 + i;
+                int i7 = i3 + i;
+                if ((i4 % 2 == 0) == (i2 % 2 == 0)) {
+                    canvas.drawRect(i5, i3, i6, i7, paint);
                 }
             }
-            i2++;
         }
+        canvas.restore();
     }
 
     void init() {

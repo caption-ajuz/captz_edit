@@ -381,19 +381,19 @@ public class BezierTools extends LinearLayout implements View.OnClickListener {
 
     /* JADX INFO: Access modifiers changed from: private */
     public void restoreScroll() {
-        final ScrollView scrollView;
+        ScrollView foundScrollView = null;
         try {
+            foundScrollView = (ScrollView) getParent().getParent().getParent();
+        } catch (Exception unused) {
             try {
-                scrollView = (ScrollView) getParent().getParent().getParent();
-            } catch (Exception unused) {
-                scrollView = null;
+                foundScrollView = (ScrollView) getParent().getParent().getParent().getParent();
+            } catch (Exception unused2) {
             }
-        } catch (Exception unused2) {
-            scrollView = (ScrollView) getParent().getParent().getParent().getParent();
         }
-        if (scrollView == null) {
+        if (foundScrollView == null) {
             return;
         }
+        final ScrollView scrollView = foundScrollView;
         scrollView.post(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.controls.widgets.BezierTools.4
             @Override // java.lang.Runnable
             public void run() {

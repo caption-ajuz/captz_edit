@@ -10,8 +10,8 @@ import com.imaginstudio.imagetools.pixellab.R;
 /* JADX INFO: loaded from: classes.dex */
 public class section_title extends LinearLayout {
     public section_title(Context context, AttributeSet attributeSet) {
-        String string;
         super(context, attributeSet);
+        String string;
         if (attributeSet != null) {
             TypedArray typedArrayObtainStyledAttributes = context.obtainStyledAttributes(attributeSet, R.styleable.section_title);
             string = typedArrayObtainStyledAttributes.getString(0);

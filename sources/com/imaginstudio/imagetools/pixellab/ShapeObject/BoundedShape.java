@@ -153,28 +153,28 @@ public class BoundedShape {
     }
 
     private void setHandles() {
-        int i = AnonymousClass1.$SwitchMap$com$imaginstudio$imagetools$pixellab$ShapeObject$BoundedShape$ShapeLabel[this.currShapeLabel.ordinal()];
-        if (i != 1 && i != 2 && i != 3) {
-            switch (i) {
-                case 8:
-                case 9:
-                case 10:
-                case 11:
-                case 12:
-                    handlesToggle handlestoggle = this.activeHandles;
-                    handlestoggle.active_00 = false;
-                    handlestoggle.active_01 = false;
-                    handlestoggle.active_10 = false;
-                    break;
-                default:
-                    this.activeHandles.applyPreset1();
-                    break;
-            }
-        } else {
-            this.activeHandles.toggleAll(false);
-            handlesToggle handlestoggle2 = this.activeHandles;
-            handlestoggle2.active_1H = true;
-            handlestoggle2.active_H1 = true;
+        switch (this.currShapeLabel) {
+            case arrow:
+            case darrow:
+            case varrow:
+                this.activeHandles.toggleAll(false);
+                handlesToggle handlestoggle2 = this.activeHandles;
+                handlestoggle2.active_1H = true;
+                handlestoggle2.active_H1 = true;
+                break;
+            case arc:
+            case tri1:
+            case tri2:
+            case oval:
+            case rect:
+                handlesToggle handlestoggle = this.activeHandles;
+                handlestoggle.active_00 = false;
+                handlestoggle.active_01 = false;
+                handlestoggle.active_10 = false;
+                break;
+            default:
+                this.activeHandles.applyPreset1();
+                break;
         }
     }
 

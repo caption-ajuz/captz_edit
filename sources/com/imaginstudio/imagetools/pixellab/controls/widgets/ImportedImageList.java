@@ -248,7 +248,7 @@ public class ImportedImageList extends View {
         post(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.controls.widgets.-$$Lambda$ImportedImageList$-D6J2-TGSRnUmtMlLfYBiKB_PEQ
             @Override // java.lang.Runnable
             public final void run() {
-                this.f$0.updateImageList();
+                ImportedImageList.this.updateImageList();
             }
         });
     }

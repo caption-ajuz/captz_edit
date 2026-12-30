@@ -40,6 +40,7 @@ android {
                 exclude '**/BuildConfig.java'
                 exclude 'android/**'
                 exclude 'androidx/**'
+                exclude 'com/squareup/**'
             }
             res.srcDirs = ['../resources/res']
             assets.srcDirs = ['../resources/assets']
@@ -50,5 +51,8 @@ android {
 dependencies {
     implementation 'com.android.support:appcompat-v7:28.0.0'
     implementation 'com.android.support:recyclerview-v7:28.0.0'
+    implementation 'com.android.support:gridlayout-v7:28.0.0'
     implementation 'com.android.support:multidex:1.0.3'
+    implementation 'com.squareup.picasso:picasso:2.5.2'
+    implementation 'com.squareup:otto:1.3.8'
 }

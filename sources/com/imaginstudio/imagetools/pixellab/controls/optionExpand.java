@@ -113,7 +113,7 @@ public class optionExpand extends Fragment {
         }
 
         @Override // com.arasthel.asyncjob.AsyncJob.OnBackgroundJob
-        public void doOnBackground() throws IOException {
+        public void doOnBackground() {
             String[] list = new String[0];
             try {
                 if (!optionExpand.this.cancelled && optionExpand.this.v != null && optionExpand.this.v.getContext() != null && this.val$stickerType == optionExpand.this.currentStickersJob) {
@@ -224,7 +224,7 @@ public class optionExpand extends Fragment {
         }
 
         @Override // com.arasthel.asyncjob.AsyncJob.OnBackgroundJob
-        public void doOnBackground() throws IOException {
+        public void doOnBackground() {
             int i = 0;
             String[] list = new String[0];
             try {
@@ -249,9 +249,9 @@ public class optionExpand extends Fragment {
                         } catch (IOException e2) {
                             e2.printStackTrace();
                         }
-                        final Bitmap bitmapDecodeStream = null;
+                        Bitmap decodedBitmap = null;
                         String str3 = null;
-                        final String str4 = null;
+                        String bgFilePath = null;
                         boolean z = false;
                         for (String str5 : list2) {
                             if (!optionExpand.this.cancelled && optionExpand.this.v != null && optionExpand.this.v.getContext() != null) {
@@ -259,7 +259,7 @@ public class optionExpand extends Fragment {
                                     str3 = str2 + "/" + str5;
                                     z = true;
                                 } else {
-                                    str4 = str2 + "/" + str5;
+                                    bgFilePath = str2 + "/" + str5;
                                 }
                             }
                         }
@@ -271,7 +271,8 @@ public class optionExpand extends Fragment {
                                 }
                             }
                         }
-                        if (z && str3 != null && str4 != null && !optionExpand.this.cancelled && optionExpand.this.v != null && optionExpand.this.v.getContext() != null) {
+                        if (z && str3 != null && bgFilePath != null && !optionExpand.this.cancelled && optionExpand.this.v != null && optionExpand.this.v.getContext() != null) {
+                            final String str4 = bgFilePath;
                             final preset_ui preset_uiVar = new preset_ui(optionExpand.this.v.getContext());
                             AsyncJob.doOnMainThread(new AsyncJob.OnMainThreadJob() { // from class: com.imaginstudio.imagetools.pixellab.controls.optionExpand.2.1
                                 @Override // com.arasthel.asyncjob.AsyncJob.OnMainThreadJob
@@ -284,7 +285,7 @@ public class optionExpand extends Fragment {
                             });
                             try {
                                 if (!optionExpand.this.cancelled && optionExpand.this.v != null && optionExpand.this.v.getContext() != null) {
-                                    bitmapDecodeStream = BitmapFactory.decodeStream(this.val$assetManager.open(str3));
+                                    decodedBitmap = BitmapFactory.decodeStream(this.val$assetManager.open(str3));
                                 }
                             } catch (IOException unused) {
                                 AsyncJob.doOnMainThread(new AsyncJob.OnMainThreadJob() { // from class: com.imaginstudio.imagetools.pixellab.controls.optionExpand.2.2
@@ -297,6 +298,7 @@ public class optionExpand extends Fragment {
                                     }
                                 });
                             }
+                            final Bitmap bitmapDecodeStream = decodedBitmap;
                             if (bitmapDecodeStream != null) {
                                 bitmapDecodeStream.getWidth();
                                 bitmapDecodeStream.getHeight();
@@ -478,7 +480,7 @@ public class optionExpand extends Fragment {
     /* JADX WARN: Instruction removed from duplicated block: B:347:0x4406, please report this as an issue */
     private void addControlsForMessage(int i) {
         int i2;
-        final int i3;
+        final int i3 = i;
         final optionExpand optionexpand;
         final boolean zIsEmbossIncludeStroke;
         final LinearLayout linearLayout;
@@ -498,26 +500,19 @@ public class optionExpand extends Fragment {
         final LinearLayout linearLayout3;
         LinearLayout linearLayout4;
         final LinearLayout linearLayout5;
-        final boolean outerShadowEnabled;
         int i7;
-        final boolean zIsShadow_3d_enabled;
         int i8;
         boolean zIsSpaceWords;
         RadioButton radioButton3;
         int i9;
-        final boolean zIsBezierMaskEnabled;
-        final boolean zIsBezierMaskIn;
         RadioButton radioButton4;
         RadioButton radioButton5;
         int i10;
-        final boolean background_enabled;
         int i11;
         interval lastAttr;
         int color;
-        final SegmentedGroup segmentedGroup;
         int i12;
         int i13;
-        final int type;
         int i14;
         final optionExpand optionexpand2 = this;
         History.ComponentType componentType = (History.ComponentType) getArguments().getSerializable("type");
@@ -847,7 +842,7 @@ public class optionExpand extends Fragment {
                 slider_uiVar7.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$HSTKL8Lk3HH0Mt1AUgdHQ_ayVsI
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                     public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i15, boolean z) {
-                        this.f$0.lambda$addControlsForMessage$0$optionExpand(option_labelVar8, discreteSeekBar, i15, z);
+                        optionExpand.this.lambda$addControlsForMessage$0$optionExpand(option_labelVar8, discreteSeekBar, i15, z);
                     }
 
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -1458,13 +1453,13 @@ public class optionExpand extends Fragment {
                     shapeChoiceId.setChangeListener(new ShapeChoiceId.shapeChangeEvent() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$kQNShBhmoe26KFiA_g3lLoT_Koo
                         @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.ShapeChoiceId.shapeChangeEvent
                         public final void onShapeChanged(BoundedShape.ShapeLabel shapeLabel) {
-                            this.f$0.lambda$addControlsForMessage$1$optionExpand(option_labelVar20, slider_uiVar19, shapeLabel);
+                            optionExpand.this.lambda$addControlsForMessage$1$optionExpand(option_labelVar20, slider_uiVar19, shapeLabel);
                         }
                     });
                     slider_uiVar19.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$UpppDJh4nTZ04amp7ocQwD3E1VE
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                         public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i15, boolean z4) {
-                            this.f$0.lambda$addControlsForMessage$2$optionExpand(option_labelVar20, discreteSeekBar, i15, z4);
+                            optionExpand.this.lambda$addControlsForMessage$2$optionExpand(option_labelVar20, discreteSeekBar, i15, z4);
                         }
 
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -1480,7 +1475,7 @@ public class optionExpand extends Fragment {
                     slider_uiVar20.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$hnKsFMy5p8VGQi3neC3lIorFBnI
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                         public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i15, boolean z4) {
-                            this.f$0.lambda$addControlsForMessage$3$optionExpand(option_labelVar21, discreteSeekBar, i15, z4);
+                            optionExpand.this.lambda$addControlsForMessage$3$optionExpand(option_labelVar21, discreteSeekBar, i15, z4);
                         }
 
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -1496,13 +1491,13 @@ public class optionExpand extends Fragment {
                     unifiedcolor_selector4.setOnColorChangeListener(new unifiedColor_selector.onColorChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$TZfFU6sHuD4S83wnV1bc30RDNok
                         @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.unifiedColor_selector.onColorChangeListener
                         public final void colorChanged(int i15, int i16, GradientMaker.GradientFill gradientFill) {
-                            this.f$0.lambda$addControlsForMessage$4$optionExpand(i15, i16, gradientFill);
+                            optionExpand.this.lambda$addControlsForMessage$4$optionExpand(i15, i16, gradientFill);
                         }
                     });
                     slider_uiVar21.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$5lugVaPtylph7nC_yDZp6CNooNc
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                         public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i15, boolean z4) {
-                            this.f$0.lambda$addControlsForMessage$5$optionExpand(option_labelVar22, discreteSeekBar, i15, z4);
+                            optionExpand.this.lambda$addControlsForMessage$5$optionExpand(option_labelVar22, discreteSeekBar, i15, z4);
                         }
 
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -1518,7 +1513,7 @@ public class optionExpand extends Fragment {
                     slider_uiVar22.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$a7Rta6ZYt0ZDT90Dmc0q4cOW-fQ
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                         public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i15, boolean z4) {
-                            this.f$0.lambda$addControlsForMessage$6$optionExpand(option_labelVar23, discreteSeekBar, i15, z4);
+                            optionExpand.this.lambda$addControlsForMessage$6$optionExpand(option_labelVar23, discreteSeekBar, i15, z4);
                         }
 
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -1534,13 +1529,13 @@ public class optionExpand extends Fragment {
                     unifiedcolor_selector5.setOnColorChangeListener(new unifiedColor_selector.onColorChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$90XuxnKuVpmTlwT8CF3w295Te-s
                         @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.unifiedColor_selector.onColorChangeListener
                         public final void colorChanged(int i15, int i16, GradientMaker.GradientFill gradientFill) {
-                            this.f$0.lambda$addControlsForMessage$7$optionExpand(i15, i16, gradientFill);
+                            optionExpand.this.lambda$addControlsForMessage$7$optionExpand(i15, i16, gradientFill);
                         }
                     });
                     slider_uiVar23.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$3C56ObtzLkyyQMw0fcllmPDe5m8
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                         public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i15, boolean z4) {
-                            this.f$0.lambda$addControlsForMessage$8$optionExpand(option_labelVar24, discreteSeekBar, i15, z4);
+                            optionExpand.this.lambda$addControlsForMessage$8$optionExpand(option_labelVar24, discreteSeekBar, i15, z4);
                         }
 
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -1556,7 +1551,7 @@ public class optionExpand extends Fragment {
                     segmentedSelector3.setListener(new SegmentedSelector.OnSegmentedSelect() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$RCClm-C1837Yo_78IeGv81M8b2U
                         @Override // com.imaginstudio.imagetools.pixellab.controls.SegmentedSelector.OnSegmentedSelect
                         public final void selected(int i15) {
-                            this.f$0.lambda$addControlsForMessage$9$optionExpand(i15);
+                            optionExpand.this.lambda$addControlsForMessage$9$optionExpand(i15);
                         }
                     });
                     optionexpand2.controlsLayout.addView(shapeChoiceId, layoutParams10);
@@ -1611,7 +1606,6 @@ public class optionExpand extends Fragment {
                     };
                 }
                 if (optionexpand2.callback.drawingPanel != null) {
-                    i3 = i;
                     if (i3 == -30) {
                         optionexpand2.callback.drawingPanel.setVisibility(0);
                         optionexpand2.callback.drawingPanel.restoreOptions();
@@ -1795,11 +1789,9 @@ public class optionExpand extends Fragment {
                             }
                         };
                     }
-                } else {
-                    i3 = i;
                 }
                 if (i3 == 33) {
-                    type = optionexpand2.callback.usedImage.getType();
+                    final int type = optionexpand2.callback.usedImage.getType();
                     final int currColor = optionexpand2.callback.usedImage.getCurrColor();
                     final GradientMaker.GradientFill currGradient = optionexpand2.callback.usedImage.getCurrGradient();
                     if (type != unifiedColor_selector.TYPE_COLOR || type == unifiedColor_selector.TYPE_GRADIENT) {
@@ -1846,7 +1838,7 @@ public class optionExpand extends Fragment {
                         LinearLayout linearLayout10 = new LinearLayout(optionexpand2.v.getContext());
                         View.inflate(optionexpand2.v.getContext(), R.layout.sticker_type, linearLayout10);
                         final ImageSource imageSource = getSelectedShape().getImageSource();
-                        segmentedGroup = (SegmentedGroup) linearLayout10.findViewById(R.id.segmented_types);
+                        final SegmentedGroup segmentedGroup = (SegmentedGroup) linearLayout10.findViewById(R.id.segmented_types);
                         if (appDefault.isPremium) {
                             i12 = 1;
                             ((RadioButton) segmentedGroup.findViewById(R.id.premium_rButton)).setChecked(true);
@@ -2600,8 +2592,7 @@ public class optionExpand extends Fragment {
                         linearLayout12.addView(linearLayout16);
                         this.controlsLayout.addView(option_toggleVar11);
                         this.controlsLayout.addView(linearLayout12);
-                        optionexpand2 = this;
-                        optionexpand2.cancelAction = new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.controls.optionExpand.115
+                        this.cancelAction = new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.controls.optionExpand.115
                             @Override // java.lang.Runnable
                             public void run() {
                                 optionExpand.this.getSelectedShape().freezeFullRedraw();
@@ -2784,7 +2775,7 @@ public class optionExpand extends Fragment {
                         slider_uiVar46.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$JGWBJL3KZvSijp85zQQ4XSFuJtk
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                             public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i17, boolean z4) {
-                                this.f$0.lambda$addControlsForMessage$11$optionExpand(option_labelVar53, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
+                                optionExpand.this.lambda$addControlsForMessage$11$optionExpand(option_labelVar53, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
                             }
 
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -2800,7 +2791,7 @@ public class optionExpand extends Fragment {
                         slider_uiVar47.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$_UfeebV9k9aS8HqMMi02-6rku9A
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                             public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i17, boolean z4) {
-                                this.f$0.lambda$addControlsForMessage$12$optionExpand(option_labelVar54, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
+                                optionExpand.this.lambda$addControlsForMessage$12$optionExpand(option_labelVar54, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
                             }
 
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -2816,7 +2807,7 @@ public class optionExpand extends Fragment {
                         slider_uiVar48.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$SfELH4Q5F1P5IySqaw3VKfl8bMc
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                             public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i17, boolean z4) {
-                                this.f$0.lambda$addControlsForMessage$13$optionExpand(option_labelVar55, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
+                                optionExpand.this.lambda$addControlsForMessage$13$optionExpand(option_labelVar55, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
                             }
 
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -2832,7 +2823,7 @@ public class optionExpand extends Fragment {
                         slider_uiVar49.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$PBLwWkmt25XncVN5WtQEQuoDsZo
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                             public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i17, boolean z4) {
-                                this.f$0.lambda$addControlsForMessage$14$optionExpand(option_labelVar56, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
+                                optionExpand.this.lambda$addControlsForMessage$14$optionExpand(option_labelVar56, slider_uiVar46, slider_uiVar47, slider_uiVar48, slider_uiVar49, discreteSeekBar, i17, z4);
                             }
 
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -2848,7 +2839,7 @@ public class optionExpand extends Fragment {
                         optionexpand2.cancelAction = new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$wIRnD8tUFP-FWt74l2DqPWO-4I8
                             @Override // java.lang.Runnable
                             public final void run() {
-                                this.f$0.lambda$addControlsForMessage$15$optionExpand(hue2, brightness2, saturation2, contrast2);
+                                optionExpand.this.lambda$addControlsForMessage$15$optionExpand(hue2, brightness2, saturation2, contrast2);
                             }
                         };
                         optionexpand2.resetAbility.setVisibility(0);
@@ -2884,7 +2875,7 @@ public class optionExpand extends Fragment {
                         slider_uiVar50.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$Q2L7WKkxlyd6GJTGDoNO8h97G3o
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                             public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i17, boolean z4) {
-                                this.f$0.lambda$addControlsForMessage$16$optionExpand(option_labelVar57, discreteSeekBar, i17, z4);
+                                optionExpand.this.lambda$addControlsForMessage$16$optionExpand(option_labelVar57, discreteSeekBar, i17, z4);
                             }
 
                             @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -3702,7 +3693,7 @@ public class optionExpand extends Fragment {
                         getSelectedText().setResizeListener(new AbstractComponent.OnHandleResize() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$unxu-3A8mnQZyrkbfT1xrx8SUAo
                             @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent.OnHandleResize
                             public final void resized() {
-                                this.f$0.lambda$addControlsForMessage$18$optionExpand(slider_uiVar61);
+                                optionExpand.this.lambda$addControlsForMessage$18$optionExpand(slider_uiVar61);
                             }
                         });
                         slider_uiVar61.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.optionExpand.181
@@ -3909,7 +3900,7 @@ public class optionExpand extends Fragment {
                             }
                         };
                     } else if (i == 7) {
-                        background_enabled = getSelectedText().getBackground_enabled();
+                        final boolean background_enabled = getSelectedText().getBackground_enabled();
                         final int background_usedType = getSelectedText().getBackground_usedType();
                         final int background_color = getSelectedText().getBackground_color();
                         final GradientMaker.GradientFill background_usedGradient = getSelectedText().getBackground_usedGradient();
@@ -4148,8 +4139,8 @@ public class optionExpand extends Fragment {
                             }
                         };
                     } else if (i == -16) {
-                        zIsBezierMaskEnabled = getSelectedText().isBezierMaskEnabled();
-                        zIsBezierMaskIn = getSelectedText().isBezierMaskIn();
+                        final boolean zIsBezierMaskEnabled = getSelectedText().isBezierMaskEnabled();
+                        final boolean zIsBezierMaskIn = getSelectedText().isBezierMaskIn();
                         final BezierTools bezierTools3 = new BezierTools(optionexpand2.v.getContext(), optionexpand2.callback.bezierPanel, true);
                         optionexpand2.callback.bezierPanel.restoreOptions();
                         optionexpand2.callback.bezierPanel.initiateMaskMode(getSelectedText(), null);
@@ -4379,7 +4370,7 @@ public class optionExpand extends Fragment {
                                 }
                             });
                         } else if (i == 64) {
-                            zIsShadow_3d_enabled = getSelectedText().isShadow_3d_enabled();
+                            final boolean zIsShadow_3d_enabled = getSelectedText().isShadow_3d_enabled();
                             final int shadow_3d_color = getSelectedText().getShadow_3d_color();
                             final int shadow_3d_transparency = getSelectedText().getShadow_3d_transparency();
                             final int shadow_3d_radius = getSelectedText().getShadow_3d_radius();
@@ -4850,7 +4841,7 @@ public class optionExpand extends Fragment {
                                     optionexpand.callback.perspectiveTool.setPerspectiveToolInterface(new PerspectiveTool.PerspectiveToolInterface() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$MPFn0YPppq_oK6KTY_8IQ4tnQpw
                                         @Override // com.imaginstudio.imagetools.pixellab.ShapeObject.PerspectiveTool.PerspectiveToolInterface
                                         public final void handlesDragged(PointF pointF9, PointF pointF10, PointF pointF11, PointF pointF12) {
-                                            this.f$0.lambda$addControlsForMessage$19$optionExpand(pointF9, pointF10, pointF11, pointF12);
+                                            optionExpand.this.lambda$addControlsForMessage$19$optionExpand(pointF9, pointF10, pointF11, pointF12);
                                         }
                                     });
                                     optionexpand.callback.perspectiveTool.setHandles(getSelectedText().perspectivePoint1, getSelectedText().perspectivePoint2, getSelectedText().perspectivePoint3, getSelectedText().perspectivePoint4, new RectF(getSelectedText().getX(), getSelectedText().getY(), getSelectedText().getX() + getSelectedText().textWidth, getSelectedText().getY() + getSelectedText().textHeight));
@@ -5287,7 +5278,7 @@ public class optionExpand extends Fragment {
                                 }
                                 return;
                             }
-                            outerShadowEnabled = getSelectedText().getOuterShadowEnabled();
+                            final boolean outerShadowEnabled = getSelectedText().getOuterShadowEnabled();
                             final int outerShadowColor = getSelectedText().getOuterShadowColor();
                             int iAlphaPercentFromColor = optionexpand2.alphaPercentFromColor(outerShadowColor);
                             final int outer_shadow_radius = (int) getSelectedText().getOuter_shadow_radius();
@@ -5771,13 +5762,13 @@ public class optionExpand extends Fragment {
                 shapeChoiceId2.setChangeListener(new ShapeChoiceId.shapeChangeEvent() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$kQNShBhmoe26KFiA_g3lLoT_Koo
                     @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.ShapeChoiceId.shapeChangeEvent
                     public final void onShapeChanged(BoundedShape.ShapeLabel shapeLabel) {
-                        this.f$0.lambda$addControlsForMessage$1$optionExpand(option_labelVar210, slider_uiVar116, shapeLabel);
+                        optionExpand.this.lambda$addControlsForMessage$1$optionExpand(option_labelVar210, slider_uiVar116, shapeLabel);
                     }
                 });
                 slider_uiVar116.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$UpppDJh4nTZ04amp7ocQwD3E1VE
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                     public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i110, boolean z5) {
-                        this.f$0.lambda$addControlsForMessage$2$optionExpand(option_labelVar210, discreteSeekBar, i110, z5);
+                        optionExpand.this.lambda$addControlsForMessage$2$optionExpand(option_labelVar210, discreteSeekBar, i110, z5);
                     }
 
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -5793,7 +5784,7 @@ public class optionExpand extends Fragment {
                 slider_uiVar210.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$hnKsFMy5p8VGQi3neC3lIorFBnI
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                     public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i110, boolean z5) {
-                        this.f$0.lambda$addControlsForMessage$3$optionExpand(option_labelVar211, discreteSeekBar, i110, z5);
+                        optionExpand.this.lambda$addControlsForMessage$3$optionExpand(option_labelVar211, discreteSeekBar, i110, z5);
                     }
 
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -5809,13 +5800,13 @@ public class optionExpand extends Fragment {
                 unifiedcolor_selector22.setOnColorChangeListener(new unifiedColor_selector.onColorChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$TZfFU6sHuD4S83wnV1bc30RDNok
                     @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.unifiedColor_selector.onColorChangeListener
                     public final void colorChanged(int i110, int i111, GradientMaker.GradientFill gradientFill2) {
-                        this.f$0.lambda$addControlsForMessage$4$optionExpand(i110, i111, gradientFill2);
+                        optionExpand.this.lambda$addControlsForMessage$4$optionExpand(i110, i111, gradientFill2);
                     }
                 });
                 slider_uiVar211.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$5lugVaPtylph7nC_yDZp6CNooNc
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                     public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i110, boolean z5) {
-                        this.f$0.lambda$addControlsForMessage$5$optionExpand(option_labelVar212, discreteSeekBar, i110, z5);
+                        optionExpand.this.lambda$addControlsForMessage$5$optionExpand(option_labelVar212, discreteSeekBar, i110, z5);
                     }
 
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -5831,7 +5822,7 @@ public class optionExpand extends Fragment {
                 slider_uiVar212.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$a7Rta6ZYt0ZDT90Dmc0q4cOW-fQ
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                     public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i110, boolean z5) {
-                        this.f$0.lambda$addControlsForMessage$6$optionExpand(option_labelVar213, discreteSeekBar, i110, z5);
+                        optionExpand.this.lambda$addControlsForMessage$6$optionExpand(option_labelVar213, discreteSeekBar, i110, z5);
                     }
 
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -5847,13 +5838,13 @@ public class optionExpand extends Fragment {
                 unifiedcolor_selector23.setOnColorChangeListener(new unifiedColor_selector.onColorChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$90XuxnKuVpmTlwT8CF3w295Te-s
                     @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.unifiedColor_selector.onColorChangeListener
                     public final void colorChanged(int i110, int i111, GradientMaker.GradientFill gradientFill2) {
-                        this.f$0.lambda$addControlsForMessage$7$optionExpand(i110, i111, gradientFill2);
+                        optionExpand.this.lambda$addControlsForMessage$7$optionExpand(i110, i111, gradientFill2);
                     }
                 });
                 slider_uiVar213.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$3C56ObtzLkyyQMw0fcllmPDe5m8
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
                     public final void onProgressChanged(DiscreteSeekBar discreteSeekBar, int i110, boolean z5) {
-                        this.f$0.lambda$addControlsForMessage$8$optionExpand(option_labelVar214, discreteSeekBar, i110, z5);
+                        optionExpand.this.lambda$addControlsForMessage$8$optionExpand(option_labelVar214, discreteSeekBar, i110, z5);
                     }
 
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SeekBar.DiscreteSeekBar.OnProgressChangeListener
@@ -5869,7 +5860,7 @@ public class optionExpand extends Fragment {
                 segmentedSelector6.setListener(new SegmentedSelector.OnSegmentedSelect() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$RCClm-C1837Yo_78IeGv81M8b2U
                     @Override // com.imaginstudio.imagetools.pixellab.controls.SegmentedSelector.OnSegmentedSelect
                     public final void selected(int i110) {
-                        this.f$0.lambda$addControlsForMessage$9$optionExpand(i110);
+                        optionExpand.this.lambda$addControlsForMessage$9$optionExpand(i110);
                     }
                 });
                 optionexpand2.controlsLayout.addView(shapeChoiceId2, layoutParams110);
@@ -5924,7 +5915,6 @@ public class optionExpand extends Fragment {
                 };
             }
             if (optionexpand2.callback.drawingPanel != null) {
-                i3 = i;
                 if (i3 == -30) {
                     optionexpand2.callback.drawingPanel.setVisibility(0);
                     optionexpand2.callback.drawingPanel.restoreOptions();
@@ -6108,11 +6098,9 @@ public class optionExpand extends Fragment {
                         }
                     };
                 }
-            } else {
-                i3 = i;
             }
             if (i3 == 33) {
-                type = optionexpand2.callback.usedImage.getType();
+                final int type = optionexpand2.callback.usedImage.getType();
                 final int currColor2 = optionexpand2.callback.usedImage.getCurrColor();
                 final GradientMaker.GradientFill currGradient2 = optionexpand2.callback.usedImage.getCurrGradient();
                 if (type != unifiedColor_selector.TYPE_COLOR) {
@@ -6159,7 +6147,7 @@ public class optionExpand extends Fragment {
                     LinearLayout linearLayout110 = new LinearLayout(optionexpand2.v.getContext());
                     View.inflate(optionexpand2.v.getContext(), R.layout.sticker_type, linearLayout110);
                     final ImageSource imageSource2 = getSelectedShape().getImageSource();
-                    segmentedGroup = (SegmentedGroup) linearLayout110.findViewById(R.id.segmented_types);
+                    final SegmentedGroup segmentedGroup = (SegmentedGroup) linearLayout110.findViewById(R.id.segmented_types);
                     if (appDefault.isPremium) {
                         i12 = 1;
                         ((RadioButton) segmentedGroup.findViewById(R.id.premium_rButton)).setChecked(true);
@@ -6217,7 +6205,7 @@ public class optionExpand extends Fragment {
                     LinearLayout linearLayout111 = new LinearLayout(optionexpand2.v.getContext());
                     View.inflate(optionexpand2.v.getContext(), R.layout.sticker_type, linearLayout111);
                     final ImageSource imageSource3 = getSelectedShape().getImageSource();
-                    segmentedGroup = (SegmentedGroup) linearLayout111.findViewById(R.id.segmented_types);
+                    final SegmentedGroup segmentedGroup = (SegmentedGroup) linearLayout111.findViewById(R.id.segmented_types);
                     if (appDefault.isPremium) {
                         i12 = 1;
                         ((RadioButton) segmentedGroup.findViewById(R.id.premium_rButton)).setChecked(true);
@@ -6548,7 +6536,7 @@ public class optionExpand extends Fragment {
                     getSelectedText().setResizeListener(new AbstractComponent.OnHandleResize() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$unxu-3A8mnQZyrkbfT1xrx8SUAo
                         @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent.OnHandleResize
                         public final void resized() {
-                            this.f$0.lambda$addControlsForMessage$18$optionExpand(slider_uiVar611);
+                            optionExpand.this.lambda$addControlsForMessage$18$optionExpand(slider_uiVar611);
                         }
                     });
                     slider_uiVar611.setNotifyValueChange(new DiscreteSeekBar.OnProgressChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.controls.optionExpand.181
@@ -6755,7 +6743,7 @@ public class optionExpand extends Fragment {
                         }
                     };
                 } else if (i == 7) {
-                    background_enabled = getSelectedText().getBackground_enabled();
+                    final boolean background_enabled = getSelectedText().getBackground_enabled();
                     final int background_usedType2 = getSelectedText().getBackground_usedType();
                     final int background_color2 = getSelectedText().getBackground_color();
                     final GradientMaker.GradientFill background_usedGradient2 = getSelectedText().getBackground_usedGradient();
@@ -6994,8 +6982,8 @@ public class optionExpand extends Fragment {
                         }
                     };
                 } else if (i == -16) {
-                    zIsBezierMaskEnabled = getSelectedText().isBezierMaskEnabled();
-                    zIsBezierMaskIn = getSelectedText().isBezierMaskIn();
+                    final boolean zIsBezierMaskEnabled = getSelectedText().isBezierMaskEnabled();
+                    final boolean zIsBezierMaskIn = getSelectedText().isBezierMaskIn();
                     final BezierTools bezierTools5 = new BezierTools(optionexpand2.v.getContext(), optionexpand2.callback.bezierPanel, true);
                     optionexpand2.callback.bezierPanel.restoreOptions();
                     optionexpand2.callback.bezierPanel.initiateMaskMode(getSelectedText(), null);
@@ -7225,7 +7213,7 @@ public class optionExpand extends Fragment {
                             }
                         });
                     } else if (i == 64) {
-                        zIsShadow_3d_enabled = getSelectedText().isShadow_3d_enabled();
+                        final boolean zIsShadow_3d_enabled = getSelectedText().isShadow_3d_enabled();
                         final int shadow_3d_color2 = getSelectedText().getShadow_3d_color();
                         final int shadow_3d_transparency2 = getSelectedText().getShadow_3d_transparency();
                         final int shadow_3d_radius2 = getSelectedText().getShadow_3d_radius();
@@ -7696,7 +7684,7 @@ public class optionExpand extends Fragment {
                                 optionexpand.callback.perspectiveTool.setPerspectiveToolInterface(new PerspectiveTool.PerspectiveToolInterface() { // from class: com.imaginstudio.imagetools.pixellab.controls.-$$Lambda$optionExpand$MPFn0YPppq_oK6KTY_8IQ4tnQpw
                                     @Override // com.imaginstudio.imagetools.pixellab.ShapeObject.PerspectiveTool.PerspectiveToolInterface
                                     public final void handlesDragged(PointF pointF13, PointF pointF14, PointF pointF15, PointF pointF16) {
-                                        this.f$0.lambda$addControlsForMessage$19$optionExpand(pointF13, pointF14, pointF15, pointF16);
+                                        optionExpand.this.lambda$addControlsForMessage$19$optionExpand(pointF13, pointF14, pointF15, pointF16);
                                     }
                                 });
                                 optionexpand.callback.perspectiveTool.setHandles(getSelectedText().perspectivePoint1, getSelectedText().perspectivePoint2, getSelectedText().perspectivePoint3, getSelectedText().perspectivePoint4, new RectF(getSelectedText().getX(), getSelectedText().getY(), getSelectedText().getX() + getSelectedText().textWidth, getSelectedText().getY() + getSelectedText().textHeight));
@@ -8133,7 +8121,7 @@ public class optionExpand extends Fragment {
                             }
                             return;
                         }
-                        outerShadowEnabled = getSelectedText().getOuterShadowEnabled();
+                        final boolean outerShadowEnabled = getSelectedText().getOuterShadowEnabled();
                         final int outerShadowColor2 = getSelectedText().getOuterShadowColor();
                         int iAlphaPercentFromColor2 = optionexpand2.alphaPercentFromColor(outerShadowColor2);
                         final int outer_shadow_radius2 = (int) getSelectedText().getOuter_shadow_radius();

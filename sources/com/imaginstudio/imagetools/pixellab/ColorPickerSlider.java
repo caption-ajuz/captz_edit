@@ -61,8 +61,8 @@ public class ColorPickerSlider extends View {
     LinearGradient getDisplayGradient(float f) {
         int iHSVToColor;
         int iHSVToColor2;
-        int i;
-        int i2;
+        int i = 0;
+        int i2 = 0;
         int i3 = this.controlledComponent;
         if (i3 == 1) {
             iHSVToColor = Color.HSVToColor(new float[]{this.colorHue, 0.0f, this.colorValue});

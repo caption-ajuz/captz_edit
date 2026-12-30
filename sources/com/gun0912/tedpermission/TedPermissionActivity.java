@@ -13,6 +13,7 @@ import android.text.TextUtils;
 import com.gun0912.tedpermission.busevent.TedBusProvider;
 import com.gun0912.tedpermission.busevent.TedPermissionEvent;
 import com.gun0912.tedpermission.util.Dlog;
+import com.imaginstudio.imagetools.pixellab.R;
 import java.util.ArrayList;
 import java.util.Iterator;
 

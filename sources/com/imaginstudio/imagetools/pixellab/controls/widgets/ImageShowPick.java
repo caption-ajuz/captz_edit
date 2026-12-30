@@ -141,7 +141,7 @@ public class ImageShowPick extends View implements ImportedImageList.OnImageList
         post(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.controls.widgets.-$$Lambda$ImageShowPick$W9XPQYWpe2QxkXbg8c76s-chdEU
             @Override // java.lang.Runnable
             public final void run() {
-                this.f$0.lambda$selected$0$ImageShowPick(resImage);
+                ImageShowPick.this.lambda$selected$0$ImageShowPick(resImage);
             }
         });
     }

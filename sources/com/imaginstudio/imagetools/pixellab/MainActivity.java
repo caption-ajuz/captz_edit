@@ -267,7 +267,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             AsyncJob.doInBackground(new AsyncJob.OnBackgroundJob() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.30.1
                 @Override // com.arasthel.asyncjob.AsyncJob.OnBackgroundJob
                 public void doOnBackground() {
-                    final boolean z;
+                    boolean zTmp;
                     try {
                         MainActivity.this.doOpOnBundleRes(bundleSaveToBundle, file.getAbsolutePath(), ResOp.persist);
                         file.mkdirs();
@@ -279,10 +279,11 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                             bufferedWriter.write(string2);
                             bufferedWriter.close();
                         }
-                        z = true;
+                        zTmp = true;
                     } catch (Exception unused) {
-                        z = false;
+                        zTmp = false;
                     }
+                    final boolean z = zTmp;
                     AsyncJob.doOnMainThread(new AsyncJob.OnMainThreadJob() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.30.1.1
                         @Override // com.arasthel.asyncjob.AsyncJob.OnMainThreadJob
                         public void doInUIThread() {
@@ -336,13 +337,14 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
 
         @Override // com.arasthel.asyncjob.AsyncJob.OnBackgroundJob
         public void doOnBackground() {
-            final boolean z;
+            boolean zTmp;
             try {
                 MainActivity.this.saveJson(this.val$bundleSave, this.val$chosenName);
-                z = true;
+                zTmp = true;
             } catch (Exception unused) {
-                z = false;
+                zTmp = false;
             }
+            final boolean z = zTmp;
             AsyncJob.doOnMainThread(new AsyncJob.OnMainThreadJob() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.54.1
                 @Override // com.arasthel.asyncjob.AsyncJob.OnMainThreadJob
                 public void doInUIThread() {
@@ -1255,36 +1257,16 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
     }
 
     Bundle assetJsonToBundle(String str) {
-        JSONObject jSONObject;
-        BufferedReader bufferedReader;
-        StringBuffer stringBuffer;
-        char[] cArr;
-        try {
-            bufferedReader = new BufferedReader(new InputStreamReader(getAssets().open(str)));
-            stringBuffer = new StringBuffer();
-            cArr = new char[1024];
-            jSONObject = new JSONObject(stringBuffer.toString());
+        try (BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(getAssets().open(str)))) {
+            StringBuilder sb = new StringBuilder();
+            char[] cArr = new char[1024];
+            int i;
+            while ((i = bufferedReader.read(cArr)) > 0) {
+                sb.append(cArr, 0, i);
+            }
+            return BundleJSONConverter.convertToBundle(new JSONObject(sb.toString()));
         } catch (Exception e) {
             e.printStackTrace();
-        }
-        try {
-            while (true) {
-                int i = bufferedReader.read(cArr);
-                if (i > 0) {
-                    stringBuffer.append(cArr, 0, i);
-                } else {
-                    try {
-                        break;
-                    } catch (JSONException e2) {
-                        e2.printStackTrace();
-                        jSONObject = null;
-                    }
-                }
-                jSONObject = null;
-                return BundleJSONConverter.convertToBundle(jSONObject);
-            }
-            return BundleJSONConverter.convertToBundle(jSONObject);
-        } catch (Exception unused) {
             return null;
         }
     }
@@ -1447,7 +1429,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         this.mainMenu.addItem(R.string.action_remove_ads, new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.-$$Lambda$ftDbq3e62SAK_lOjmwgFq_Rn6tw
             @Override // java.lang.Runnable
             public final void run() {
-                this.f$0.unlockPremium();
+                MainActivity.this.unlockPremium();
             }
         }, appDefault.isPremium);
         this.mainMenu.addItem(R.string.open_autosave, new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.73
@@ -1713,16 +1695,16 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                 if (i != 38 || i == 25 || i == 46 || i == 63 || i == 61 || i == 27 || i == 62 || i == 35 || i == 52 || i == 85 || i == 36 || i == 57 || i == 91 || i == 59 || i == 37 || i == -83 || ((i == 22 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_STICKER) || i == 51)) {
                     expandOptionFor(i, componentType, arrayList);
                 } else if (i == 22 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_GALLERY) {
-                    pickGalleryImage(i2);
+                    pickGalleryImage(21);
                 } else if (i == -88 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_BEZIER) {
                     this.bezierPanel.prepareEdit(this.textContain.getCurrentShape());
-                    expandOptionFor(i5, componentType, arrayList);
+                    expandOptionFor(-82, componentType, arrayList);
                 } else if (i == -90 && this.textContain.getCurrentShape().getShapeType() == ShapeComponent.SHAPE_TYPE_ARROW) {
                     this.arrowPanel.prepareEdit(this.textContain.getCurrentShape());
-                    expandOptionFor(i6, componentType, arrayList);
+                    expandOptionFor(-84, componentType, arrayList);
                 } else if (i == -89 && this.textContain.getCurrentShape().getShapeType() == ShapeComponent.SHAPE_TYPE_SHAPE) {
                     this.shapesCreatorTool.prepareEdit(this.textContain.getCurrentShape());
-                    expandOptionFor(i7, componentType, arrayList);
+                    expandOptionFor(-60, componentType, arrayList);
                 } else if (i == 67) {
                     showCropForCurrentShape();
                 } else if (i == 23) {
@@ -1780,7 +1762,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                     this.textContain.moveCurrTextToFront();
                 } else if (i == 44) {
                     this.textContain.moveCurrTextToBack();
-                } else if (i != 5 || i == 6 || i == 4 || i == 49 || i == 50 || i == 7 || i == 9 || i == 10 || i == i4 || i == 11 || i == i3 || i == i8 || i == 47 || i == 92 || i == 48 || i == 64 || i == 15 || i == -16 || i == 17 || i == 18 || i == 19 || i == 86 || i == 36 || i == 37) {
+                } else if (i != 5 || i == 6 || i == 4 || i == 49 || i == 50 || i == 7 || i == 9 || i == 10 || i == 20 || i == 11 || i == 12 || i == 13 || i == 47 || i == 92 || i == 48 || i == 64 || i == 15 || i == -16 || i == 17 || i == 18 || i == 19 || i == 86 || i == 36 || i == 37) {
                     expandOptionFor(i, componentType, arrayList);
                 } else if (i == 78) {
                     if (this.quickShapeMenu != null) {
@@ -2089,13 +2071,14 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                             MainActivity.this.setProgressMessage(progressDialog, MainActivity.this.getString(R.string.background_saving_image));
                         }
                     });
-                    final boolean z2 = true;
+                    boolean z2Tmp = true;
                     final File whereToSave = getWhereToSave();
                     try {
                         saveBitmapToStorage(bitmap, whereToSave);
                     } catch (Throwable th) {
-                        z2 = false;
+                        z2Tmp = false;
                     }
+                    final boolean z2 = z2Tmp;
                     AsyncJob.doOnMainThread(new AsyncJob.OnMainThreadJob() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.49.3
                         @Override // com.arasthel.asyncjob.AsyncJob.OnMainThreadJob
                         public void doInUIThread() {
@@ -2124,36 +2107,19 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
     }
 
     Bundle fileJsonToBundle(FileInputStream fileInputStream) {
-        JSONObject jSONObject;
-        Bundle bundleConvertToBundle = null;
         try {
             BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(fileInputStream));
-            StringBuffer stringBuffer = new StringBuffer();
+            StringBuilder sb = new StringBuilder();
             char[] cArr = new char[1024];
-            while (true) {
-                int i = bufferedReader.read(cArr);
-                if (i <= 0) {
-                    try {
-                        break;
-                    } catch (JSONException e) {
-                        e.printStackTrace();
-                        jSONObject = null;
-                        bundleConvertToBundle = BundleJSONConverter.convertToBundle(jSONObject);
-                        return bundleConvertToBundle;
-                    }
-                }
-                stringBuffer.append(cArr, 0, i);
+            int i;
+            while ((i = bufferedReader.read(cArr)) > 0) {
+                sb.append(cArr, 0, i);
             }
-            jSONObject = new JSONObject(stringBuffer.toString());
+            return BundleJSONConverter.convertToBundle(new JSONObject(sb.toString()));
         } catch (Exception e2) {
             e2.printStackTrace();
-            jSONObject = null;
+            return null;
         }
-        try {
-            bundleConvertToBundle = BundleJSONConverter.convertToBundle(jSONObject);
-        } catch (Exception unused) {
-        }
-        return bundleConvertToBundle;
     }
 
     Bundle fileJsonToBundle(String str) {
@@ -2367,22 +2333,14 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                 JSONObject jSONObject = null;
                 try {
                     BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(MainActivity.this.getAssets().open(str + "/data.plab")));
-                    StringBuffer stringBuffer = new StringBuffer();
+                    StringBuilder sb = new StringBuilder();
                     char[] cArr = new char[1024];
-                    while (true) {
-                        int i = bufferedReader.read(cArr);
-                        if (i > 0) {
-                            stringBuffer.append(cArr, 0, i);
-                        } else {
-                            try {
-                                break;
-                            } catch (JSONException e) {
-                                e.printStackTrace();
-                            }
-                        }
+                    int i;
+                    while ((i = bufferedReader.read(cArr)) > 0) {
+                        sb.append(cArr, 0, i);
                     }
-                    jSONObject = new JSONObject(stringBuffer.toString());
-                } catch (IOException e2) {
+                    jSONObject = new JSONObject(sb.toString());
+                } catch (IOException | JSONException e2) {
                     e2.printStackTrace();
                 }
                 try {
@@ -2535,8 +2493,12 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             if (intent != null || (this.mCurrentPhotoFile != null && i == 16)) {
                 this.textContain.post(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.39
                     @Override // java.lang.Runnable
-                    public void run() throws Throwable {
-                        MainActivity.this.activityResultLogic(i, i2, intent);
+                    public void run() {
+                        try {
+                            MainActivity.this.activityResultLogic(i, i2, intent);
+                        } catch (Throwable th) {
+                            th.printStackTrace();
+                        }
                     }
                 });
             }
@@ -2767,7 +2729,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         checkPermissionsAndDo(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.-$$Lambda$FMtpQF5icsoQmXYlK3wcFYJPank
             @Override // java.lang.Runnable
             public final void run() {
-                this.f$0.presetsChanged();
+                MainActivity.this.presetsChanged();
             }
         });
         makePremium(true);

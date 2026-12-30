@@ -372,24 +372,17 @@ public class commonFuncs {
     }
 
     static int[] getDimensionsFromFile(String str) {
-        int i;
-        int i2;
+        int i = 0;
+        int i2 = 0;
         try {
             FileInputStream fileInputStream = new FileInputStream(new File(str));
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
             BitmapFactory.decodeStream(fileInputStream, null, options);
             i = options.outWidth;
-            try {
-                i2 = options.outHeight;
-            } catch (FileNotFoundException e) {
-                e = e;
-                e.printStackTrace();
-                i2 = 0;
-            }
-        } catch (FileNotFoundException e2) {
-            e = e2;
-            i = 0;
+            i2 = options.outHeight;
+        } catch (FileNotFoundException e) {
+            e.printStackTrace();
         }
         return new int[]{i, i2};
     }

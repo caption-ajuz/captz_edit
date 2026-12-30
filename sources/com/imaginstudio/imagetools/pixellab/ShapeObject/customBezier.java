@@ -588,22 +588,26 @@ public class customBezier {
         updatePath();
     }
 
-    void dragCurrent(final float f, final float f2) {
+    void dragCurrent(float f, float f2) {
         if (this.currDrag == DragTarget.whole) {
+            float dx = f;
+            float dy = f2;
             if (MainActivity.helperClass.snapEnabled()) {
                 PointF centeroid = this.actions.getCenteroid();
-                f = MainActivity.helperClass.snapPosX(centeroid.x + f, true) - centeroid.x;
-                f2 = MainActivity.helperClass.snapPosY(centeroid.y + f2, true) - centeroid.y;
+                dx = MainActivity.helperClass.snapPosX(centeroid.x + f, true) - centeroid.x;
+                dy = MainActivity.helperClass.snapPosY(centeroid.y + f2, true) - centeroid.y;
             }
+            final float snappedDx = dx;
+            final float snappedDy = dy;
             this.actions.iterateAndDo(new CubicAction() { // from class: com.imaginstudio.imagetools.pixellab.ShapeObject.customBezier.4
                 @Override // com.imaginstudio.imagetools.pixellab.ShapeObject.customBezier.CubicAction
                 public void doOn(cubicToElement cubictoelement) {
-                    cubictoelement.x1 += f;
-                    cubictoelement.x2 += f;
-                    cubictoelement.x3 += f;
-                    cubictoelement.y1 += f2;
-                    cubictoelement.y2 += f2;
-                    cubictoelement.y3 += f2;
+                    cubictoelement.x1 += snappedDx;
+                    cubictoelement.x2 += snappedDx;
+                    cubictoelement.x3 += snappedDx;
+                    cubictoelement.y1 += snappedDy;
+                    cubictoelement.y2 += snappedDy;
+                    cubictoelement.y3 += snappedDy;
                 }
             });
             this.needRecreate = true;

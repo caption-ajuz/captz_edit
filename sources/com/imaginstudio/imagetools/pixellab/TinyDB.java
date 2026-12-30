@@ -31,7 +31,7 @@ public class TinyDB {
 
     private boolean saveBitmapPNG(String str, Bitmap bitmap) {
         boolean zCreateNewFile;
-        FileOutputStream fileOutputStream;
+        FileOutputStream fileOutputStream = null;
         boolean zCompress;
         boolean z;
         if (str == null || bitmap == null) {
@@ -52,13 +52,12 @@ public class TinyDB {
             try {
                 zCompress = bitmap.compress(Bitmap.CompressFormat.PNG, 100, fileOutputStream);
             } catch (Exception e2) {
-                e = e2;
-                e.printStackTrace();
+                e2.printStackTrace();
                 zCompress = false;
             }
         } catch (Exception e3) {
-            e = e3;
-            fileOutputStream = null;
+            e3.printStackTrace();
+            zCompress = false;
         }
         try {
             if (fileOutputStream != null) {

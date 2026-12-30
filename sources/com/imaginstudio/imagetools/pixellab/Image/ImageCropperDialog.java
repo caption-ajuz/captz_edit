@@ -152,7 +152,7 @@ public class ImageCropperDialog extends AlertDialog implements View.OnClickListe
         this.imagePreview.setListener(new ImageCropPreview.OnCropPreviewAction() { // from class: com.imaginstudio.imagetools.pixellab.Image.-$$Lambda$ImageCropperDialog$_rWYoT7rhbl2ziIlhvx-f7vrbLY
             @Override // com.imaginstudio.imagetools.pixellab.Image.ImageCropPreview.OnCropPreviewAction
             public final void cropSizeChanged(float f, float f2, boolean z6) {
-                this.f$0.lambda$new$0$ImageCropperDialog(f, f2, z6);
+                ImageCropperDialog.this.lambda$new$0$ImageCropperDialog(f, f2, z6);
             }
         });
         this.zoomWidget = (ZoomWidget) this.dialogLayout.findViewById(R.id.cropper_zoomWidget);
@@ -179,7 +179,7 @@ public class ImageCropperDialog extends AlertDialog implements View.OnClickListe
         this.okButton.setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.Image.-$$Lambda$ImageCropperDialog$zyUnKIouKDm2-l6fwji_A9S676s
             @Override // android.view.View.OnClickListener
             public final void onClick(View view) {
-                this.f$0.lambda$new$1$ImageCropperDialog(view);
+                ImageCropperDialog.this.lambda$new$1$ImageCropperDialog(view);
             }
         });
     }

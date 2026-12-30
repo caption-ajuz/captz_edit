@@ -12,6 +12,7 @@ import android.util.TypedValue;
 import android.view.View;
 import android.widget.Button;
 import android.widget.RadioGroup;
+import com.imaginstudio.imagetools.pixellab.R;
 
 /* JADX INFO: loaded from: classes.dex */
 public class SegmentedGroup extends RadioGroup {

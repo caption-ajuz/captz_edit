@@ -62,21 +62,13 @@ public class quotes_browser extends AppCompatActivity {
                     return;
                 }
                 BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(assets.open(this.val$job)));
-                StringBuffer stringBuffer = new StringBuffer();
+                StringBuilder stringBuffer = new StringBuilder();
                 char[] cArr = new char[1024];
-                while (true) {
-                    int i = bufferedReader.read(cArr);
-                    if (i <= 0) {
-                        try {
-                            break;
-                        } catch (JSONException e) {
-                            e.printStackTrace();
-                            Toast.makeText(quotes_browser.this.getApplicationContext(), quotes_browser.this.getString(R.string.error_quotes_load), 0).show();
-                            return;
-                        }
-                    }
+                int i;
+                while ((i = bufferedReader.read(cArr)) > 0) {
                     stringBuffer.append(cArr, 0, i);
                 }
+                bufferedReader.close();
                 if (!quotes_browser.this.currJob.equals(this.val$job) || quotes_browser.this.getApplicationContext() == null) {
                     return;
                 }
@@ -111,12 +103,14 @@ public class quotes_browser extends AppCompatActivity {
                         });
                     }
                 }
-                return;
-                e.printStackTrace();
-                Toast.makeText(quotes_browser.this.getApplicationContext(), quotes_browser.this.getString(R.string.error_quotes_load), 0).show();
-            } catch (IOException e2) {
+            } catch (IOException | JSONException e2) {
                 e2.printStackTrace();
-                Toast.makeText(quotes_browser.this.getApplicationContext(), quotes_browser.this.getString(R.string.error_quotes_load), 0).show();
+                AsyncJob.doOnMainThread(new AsyncJob.OnMainThreadJob() { // from class: com.imaginstudio.imagetools.pixellab.quotes_browser.5.2
+                    @Override // com.arasthel.asyncjob.AsyncJob.OnMainThreadJob
+                    public void doInUIThread() {
+                        Toast.makeText(quotes_browser.this.getApplicationContext(), quotes_browser.this.getString(R.string.error_quotes_load), 0).show();
+                    }
+                });
             }
         }
     }

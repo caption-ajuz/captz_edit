@@ -13,23 +13,15 @@ public class UndoOperation {
     }
 
     private static void forgetDuplicateHistory(History history) {
-        if (history.getCount() < 2) {
-            return;
-        }
-        while (true) {
-            boolean z = false;
-            while (true) {
-                if (z || history.getCount() <= 1) {
-                    return;
-                }
-                Bundle last = history.getLast();
-                HistoryType historyType = (HistoryType) last.getSerializable(History.HISTORY_TYPE);
-                if (historyType != null && (historyType == HistoryType.text_action || historyType == HistoryType.shape_action)) {
-                    Bundle beforeLast = history.getBeforeLast();
-                    if (((HistoryType) beforeLast.getSerializable(History.HISTORY_TYPE)) != historyType || !commonFuncs.equalBundles(last, beforeLast)) {
-                    }
-                }
-                z = true;
+        while (history.getCount() > 1) {
+            Bundle last = history.getLast();
+            HistoryType historyType = (HistoryType) last.getSerializable(History.HISTORY_TYPE);
+            if (historyType == null || (historyType != HistoryType.text_action && historyType != HistoryType.shape_action)) {
+                return;
+            }
+            Bundle beforeLast = history.getBeforeLast();
+            if (((HistoryType) beforeLast.getSerializable(History.HISTORY_TYPE)) != historyType || !commonFuncs.equalBundles(last, beforeLast)) {
+                return;
             }
             history.undoneLast();
         }

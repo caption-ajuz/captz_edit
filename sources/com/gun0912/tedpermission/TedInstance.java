@@ -5,6 +5,7 @@ import android.content.Intent;
 import com.gun0912.tedpermission.busevent.TedBusProvider;
 import com.gun0912.tedpermission.busevent.TedPermissionEvent;
 import com.gun0912.tedpermission.util.Dlog;
+import com.imaginstudio.imagetools.pixellab.R;
 import com.squareup.otto.Subscribe;
 
 /* JADX INFO: loaded from: classes.dex */
