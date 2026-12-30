@@ -125,7 +125,8 @@ public class SelectSubjectController {
     public void selectFromCurrentShape() {
         if (this.isBusy) return;
         ShapeComponent shape = this.activity.textContain != null ? this.activity.textContain.getCurrentShape() : null;
-        if (shape == null || shape.getCurrBitmap() == null || shape.getCurrBitmap().isRecycled()) {
+        if (shape == null || shape.getShapeType() != ShapeComponent.SHAPE_TYPE_GALLERY
+                || shape.getCurrBitmap() == null || shape.getCurrBitmap().isRecycled()) {
             Toast.makeText(this.activity, R.string.select_subject_no_subject, Toast.LENGTH_SHORT).show();
             return;
         }
@@ -136,8 +137,8 @@ public class SelectSubjectController {
         this.ownsSourceBitmap = false;
         this.targetLeft = shape.getX();
         this.targetTop = shape.getY();
-        this.targetWidth = shape.getWidth();
-        this.targetHeight = shape.getHeight();
+        this.targetWidth = shape.getWidth() > 0 ? shape.getWidth() : shape.getShapeWidth();
+        this.targetHeight = shape.getHeight() > 0 ? shape.getHeight() : shape.getShapeHeight();
 
         runSegmentation(this.currentSourceBitmap, this.targetLeft, this.targetTop,
                 this.targetWidth, this.targetHeight, shape.getRotation(),

@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.support.v7.widget.AppCompatCheckBox;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -57,10 +58,29 @@ public class ImageCropperDialog extends AlertDialog implements View.OnClickListe
         this.imagePreview.post(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.Image.ImageCropperDialog.3
             @Override // java.lang.Runnable
             public void run() {
-                ImageCropperDialog imageCropperDialog = ImageCropperDialog.this;
-                imageCropperDialog.loadImage(imageSource, imageCropperDialog.imagePreview.getWidth(), ImageCropperDialog.this.imagePreview.getHeight());
-                if (ImageCropperDialog.this.image != null) {
-                    ImageCropperDialog.this.imagePreview.setImage(ImageCropperDialog.this.image, z2 ? rectF : new RectF(0.0f, 0.0f, 100.0f, 100.0f), i, z, z3, z4);
+                int w = ImageCropperDialog.this.imagePreview.getWidth();
+                int h = ImageCropperDialog.this.imagePreview.getHeight();
+                if (w > 0 && h > 0) {
+                    ImageCropperDialog.this.loadImage(imageSource, w, h);
+                    if (ImageCropperDialog.this.image != null) {
+                        ImageCropperDialog.this.imagePreview.setImage(ImageCropperDialog.this.image, z2 ? rectF : new RectF(0.0f, 0.0f, 100.0f, 100.0f), i, z, z3, z4);
+                    }
+                } else {
+                    ImageCropperDialog.this.imagePreview.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() { // from class: com.imaginstudio.imagetools.pixellab.Image.ImageCropperDialog.3.1
+                        @Override // android.view.ViewTreeObserver.OnGlobalLayoutListener
+                        public void onGlobalLayout() {
+                            int gw = ImageCropperDialog.this.imagePreview.getWidth();
+                            int gh = ImageCropperDialog.this.imagePreview.getHeight();
+                            if (gw <= 0 || gh <= 0) {
+                                return;
+                            }
+                            ImageCropperDialog.this.imagePreview.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                            ImageCropperDialog.this.loadImage(imageSource, gw, gh);
+                            if (ImageCropperDialog.this.image != null) {
+                                ImageCropperDialog.this.imagePreview.setImage(ImageCropperDialog.this.image, z2 ? rectF : new RectF(0.0f, 0.0f, 100.0f, 100.0f), i, z, z3, z4);
+                            }
+                        }
+                    });
                 }
             }
         });
@@ -210,23 +230,50 @@ public class ImageCropperDialog extends AlertDialog implements View.OnClickListe
 
     void loadImage(ImageSource imageSource, int i, int i2) {
         try {
-            if (imageSource.checkValid()) {
+            if (imageSource != null && imageSource.checkValid()) {
+                int targetW = i > 0 ? i : this.dialogLayout.getResources().getDisplayMetrics().widthPixels;
+                int targetH = i2 > 0 ? i2 : this.dialogLayout.getResources().getDisplayMetrics().heightPixels;
                 if (imageSource.getSourceType() == ImageSource.SourceType.local_file) {
                     this.actualImSize = commonFuncs.getDimensionsFromPath(imageSource.getPath());
-                    this.image = commonFuncs.getBitmapFromPath(imageSource.getPath(), commonFuncs.getInSampleSize(this.actualImSize[0], this.actualImSize[1], i, i2));
+                    if (this.actualImSize != null && this.actualImSize[0] > 0 && this.actualImSize[1] > 0) {
+                        int sample = commonFuncs.getInSampleSize(this.actualImSize[0], this.actualImSize[1], targetW, targetH);
+                        this.image = commonFuncs.getBitmapFromPath(imageSource.getPath(), Math.max(1, sample));
+                        if (this.image == null && sample > 1) {
+                            this.image = commonFuncs.getBitmapFromPath(imageSource.getPath(), 1);
+                        }
+                    }
                 } else if (imageSource.getSourceType() == ImageSource.SourceType.assets) {
                     String path = imageSource.getPath();
                     if (imageSource.isAssetFolder()) {
                         path = path + "/" + getContext().getAssets().list(imageSource.getPath())[0];
                     }
                     this.actualImSize = commonFuncs.getDimensionsFromAssets(path, this.dialogLayout.getContext());
-                    this.image = commonFuncs.loadBitmapFromAsset(this.dialogLayout.getContext(), path, commonFuncs.getInSampleSize(this.actualImSize[0], this.actualImSize[1], i, i2));
+                    if (this.actualImSize != null && this.actualImSize[0] > 0 && this.actualImSize[1] > 0) {
+                        int sample = commonFuncs.getInSampleSize(this.actualImSize[0], this.actualImSize[1], targetW, targetH);
+                        this.image = commonFuncs.loadBitmapFromAsset(this.dialogLayout.getContext(), path, Math.max(1, sample));
+                    }
                 }
+            }
+            if (this.image == null) {
+                Toast.makeText(this.dialogLayout.getContext(), "Error loading image", 0).show();
+                dismiss();
             }
         } catch (Exception e) {
             Toast.makeText(this.dialogLayout.getContext(), "Error loading image", 0).show();
             dismiss();
         }
+    }
+
+    @Override // android.app.Dialog, android.content.DialogInterface
+    public void dismiss() {
+        if (this.imagePreview != null) {
+            this.imagePreview.clearImage();
+        }
+        if (this.image != null && !this.image.isRecycled()) {
+            this.image.recycle();
+        }
+        this.image = null;
+        super.dismiss();
     }
 
     public void lockAspect(final boolean z) {

@@ -43,6 +43,11 @@ public class commonFuncs {
     private static SecureRandom rnd = new SecureRandom();
     private static final int abLength = 62;
     private static Paint pntBorder = new Paint(1);
+    private static File appCacheDir = null;
+
+    public static void setAppCacheDir(File dir) {
+        appCacheDir = dir;
+    }
 
     static {
         pntBorder.setStyle(Paint.Style.STROKE);
@@ -342,7 +347,15 @@ public class commonFuncs {
 
     public static File getCacheFile(String str) {
         File file = new File(Environment.getExternalStorageDirectory().getAbsolutePath() + "/pixelLab/.cache");
-        file.mkdirs();
+        if (!file.exists()) {
+            file.mkdirs();
+        }
+        if ((!file.exists() || !file.canWrite()) && appCacheDir != null) {
+            file = new File(appCacheDir, "cache");
+            if (!file.exists()) {
+                file.mkdirs();
+            }
+        }
         try {
             new File(file, ".nomedia").createNewFile();
         } catch (IOException e) {

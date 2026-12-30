@@ -2,10 +2,8 @@ package com.imaginstudio.imagetools.pixellab.segmentation;
 
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.DashPathEffect;
-import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
@@ -14,18 +12,15 @@ import android.view.animation.LinearInterpolator;
 import com.imaginstudio.imagetools.pixellab.commonFuncs;
 
 /**
- * Renders an animated Photoshop-style "marching ants" selection outline and a subtle
- * non-selected dimming tint over either a specific ShapeComponent or the background canvas.
+ * Renders an animated Photoshop-style "marching ants" selection outline
+ * over the selected image layer.
  */
 public class SelectionOverlayView extends View {
     private final Paint darkStrokePaint;
     private final Paint antsStrokePaint;
-    private final Paint tintPaint;
-    private final Matrix drawMatrix = new Matrix();
     private final RectF targetBounds = new RectF();
 
     private Path contourPath;
-    private Bitmap tintBitmap;
     private ValueAnimator antsAnimator;
     private float dashPhase = 0.0f;
     private final float dashLength;
@@ -52,8 +47,6 @@ public class SelectionOverlayView extends View {
         this.antsStrokePaint.setStrokeJoin(Paint.Join.ROUND);
         this.antsStrokePaint.setStrokeCap(Paint.Cap.ROUND);
 
-        this.tintPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-
         setWillNotDraw(false);
         setVisibility(GONE);
     }
@@ -75,7 +68,6 @@ public class SelectionOverlayView extends View {
 
         float threshold = options != null ? options.threshold : 0.42f;
         this.contourPath = MaskRefiner.traceContourPath(result.saliencyMap, threshold, width, height);
-        this.tintBitmap = MaskRefiner.buildSelectionTint320(result.saliencyMap, options);
 
         setVisibility(VISIBLE);
         startAnimation();
@@ -86,10 +78,6 @@ public class SelectionOverlayView extends View {
         if (result == null || getVisibility() != VISIBLE) {
             return;
         }
-        if (this.tintBitmap != null && !this.tintBitmap.isRecycled()) {
-            this.tintBitmap.recycle();
-        }
-        this.tintBitmap = MaskRefiner.buildSelectionTint320(result.saliencyMap, options);
         float threshold = options != null ? options.threshold : 0.42f;
         this.contourPath = MaskRefiner.traceContourPath(
                 result.saliencyMap, threshold, this.targetBounds.width(), this.targetBounds.height());
@@ -104,10 +92,6 @@ public class SelectionOverlayView extends View {
 
     private void clearGraphicsOnly() {
         this.contourPath = null;
-        if (this.tintBitmap != null && !this.tintBitmap.isRecycled()) {
-            this.tintBitmap.recycle();
-        }
-        this.tintBitmap = null;
     }
 
     private void startAnimation() {
@@ -150,15 +134,6 @@ public class SelectionOverlayView extends View {
         canvas.save();
         if (this.hasTransform) {
             canvas.rotate(this.targetRotation, this.targetPivotX, this.targetPivotY);
-        }
-
-        if (this.tintBitmap != null && !this.tintBitmap.isRecycled()) {
-            this.drawMatrix.reset();
-            this.drawMatrix.postScale(
-                    this.targetBounds.width() / (float) this.tintBitmap.getWidth(),
-                    this.targetBounds.height() / (float) this.tintBitmap.getHeight());
-            this.drawMatrix.postTranslate(this.targetBounds.left, this.targetBounds.top);
-            canvas.drawBitmap(this.tintBitmap, this.drawMatrix, this.tintPaint);
         }
 
         if (this.contourPath != null && !this.contourPath.isEmpty()) {

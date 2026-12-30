@@ -33,6 +33,8 @@ public class BgTab extends Fragment {
     public View onCreateView(LayoutInflater layoutInflater, ViewGroup viewGroup, Bundle bundle) {
         this.v = layoutInflater.inflate(R.layout.fragment_bg_tab, viewGroup, false);
         addClickListenersTo((ViewGroup) this.v.findViewById(R.id.bg_controls));
+        boolean hasBitmapBg = (getActivity() instanceof MainActivity) && ((MainActivity) getActivity()).hasBitmapBg();
+        toggleCropButton(hasBitmapBg);
         return this.v;
     }
 
@@ -48,7 +50,8 @@ public class BgTab extends Fragment {
         }
         option_ui selectSubjectBtn = (option_ui) this.v.findViewById(R.id.ui_bg_select_subject);
         if (selectSubjectBtn != null) {
-            selectSubjectBtn.setClickEnabled(z);
+            selectSubjectBtn.setVisibility(View.GONE);
+            selectSubjectBtn.setClickEnabled(false);
         }
     }
 }

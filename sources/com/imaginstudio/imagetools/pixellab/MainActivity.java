@@ -204,6 +204,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
     private boolean exitedByUser = true;
     private String currentProjectDir = null;
     private int currentAction = 1000;
+    private boolean isDoneEditing = false;
     private long autoSaveInterval = 25000;
     Runnable autoSaveRunnable = new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.15
         @Override // java.lang.Runnable
@@ -669,11 +670,14 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
 
     private void expandOptionFor(int i, History.ComponentType componentType, ArrayList<String> arrayList) {
         FragmentManager supportFragmentManager = getSupportFragmentManager();
-        FragmentTransaction fragmentTransactionBeginTransaction = supportFragmentManager.beginTransaction();
-        fragmentTransactionBeginTransaction.setCustomAnimations(R.anim.enter, R.anim.exit, R.anim.popenter, R.anim.popexit);
         if (((optionExpand) supportFragmentManager.findFragmentByTag("option_expand")) != null) {
             doneEditing();
         }
+        if (supportFragmentManager.isStateSaved()) {
+            return;
+        }
+        FragmentTransaction fragmentTransactionBeginTransaction = supportFragmentManager.beginTransaction();
+        fragmentTransactionBeginTransaction.setCustomAnimations(R.anim.enter, R.anim.exit, R.anim.popenter, R.anim.popexit);
         ControlsHolder controlsHolder = (ControlsHolder) supportFragmentManager.findFragmentByTag("fragment_tools");
         if (controlsHolder != null) {
             fragmentTransactionBeginTransaction.hide(controlsHolder);
@@ -1153,7 +1157,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             imageCropperDialog2.show();
             return;
         }
-        if (i != 45) {
+        if (i != 19 && i != 45) {
             switch (i) {
                 case 20:
                     String strSaveUriToFile2 = saveUriToFile(intent.getData());
@@ -1172,7 +1176,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                 case 21:
                     String strSaveUriToFile3 = saveUriToFile(intent.getData());
                     ImageSource imageSource4 = new ImageSource();
-                    imageSource4.setLocalFilePath(saveUriToFile(intent.getData()));
+                    imageSource4.setLocalFilePath(strSaveUriToFile3);
                     try {
                         int[] dimensionsFromPath2 = commonFuncs.getDimensionsFromPath(strSaveUriToFile3);
                         float fMax2 = (int) (Math.max(helperClass.getContainerWidth(), helperClass.getContainerHeight()) * 0.75f);
@@ -1510,31 +1514,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         doActionFor(i, componentType, null);
     }
 
-    /* JADX WARN: Code duplicated, block: B:106:0x0254  */
-    /* JADX WARN: Code duplicated, block: B:184:0x03a8  */
-    /* JADX WARN: Code duplicated, block: B:186:0x03ac  */
-    /* JADX WARN: Code duplicated, block: B:187:0x03d1 A[DONT_INVERT] */
-    /* JADX WARN: Code duplicated, block: B:188:0x03d3  */
-    /* JADX WARN: Code duplicated, block: B:189:0x03d8  */
-    /* JADX WARN: Code duplicated, block: B:191:0x03dc  */
-    /* JADX WARN: Code duplicated, block: B:192:0x0427  */
-    /* JADX WARN: Code duplicated, block: B:194:0x042b  */
-    /* JADX WARN: Code duplicated, block: B:195:0x0432  */
-    /* JADX WARN: Code duplicated, block: B:197:0x0436  */
-    /* JADX WARN: Code duplicated, block: B:198:0x043d  */
-    /* JADX WARN: Code duplicated, block: B:200:0x0441  */
-    /* JADX WARN: Code duplicated, block: B:201:0x0448  */
-    /* JADX WARN: Code duplicated, block: B:257:0x04dd  */
-    /* JADX WARN: Code duplicated, block: B:259:0x04e2  */
-    /* JADX WARN: Code duplicated, block: B:261:? A[RETURN, SYNTHETIC] */
     public void doActionFor(int i, History.ComponentType componentType, ArrayList<String> arrayList) {
-        int i2;
-        int i3;
-        int i4;
-        int i5;
-        int i6;
-        int i7;
-        int i8;
         int i9;
         int iMax;
         this.currentAction = i;
@@ -1543,8 +1523,10 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         }
         if (i == 77) {
             openAutoSaveDialog();
+            return;
         } else if (i == 75) {
             showProjectBrowser(false);
+            return;
         } else if (i == 76) {
             checkPermissionsAndDo(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.20
                 @Override // java.lang.Runnable
@@ -1552,6 +1534,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                     MainActivity.this.promptSaveProject();
                 }
             });
+            return;
         }
         if (componentType == History.ComponentType.multiple) {
             if (i == 71) {
@@ -1562,259 +1545,122 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                 expandOptionFor(i, componentType, arrayList);
             }
             findViewById(R.id.layers_layout_selection).performClick();
+            return;
         }
-        if (i != 1) {
-            if (i == 40 || i == 41 || i == 42 || i == 53 || i == 54 || i == 55 || i == 56) {
-                i2 = 21;
-                i3 = 12;
-                i4 = 20;
-                i5 = -82;
-                i6 = -84;
-                i7 = -60;
-                i8 = 13;
-                expandOptionFor(i, componentType, arrayList);
-            } else if (i == 94) {
-                if (this.selectSubjectController != null) {
-                    this.selectSubjectController.selectFromBackground();
+        if (i == 1) {
+            this.textContain.addNewText(this.bg_layout.getContrastColor());
+        } else if (i == 40 || i == 41 || i == 42 || i == 53 || i == 54 || i == 55 || i == 56) {
+            expandOptionFor(i, componentType, arrayList);
+        } else if (i == 94) {
+            if (this.selectSubjectController != null) {
+                this.selectSubjectController.selectFromBackground();
+            }
+        } else if (i == 39) {
+            this.usedImage.rotate90();
+            updateBackground(true);
+        } else if (i == 66) {
+            ImageCropperDialog imageCropperDialog = new ImageCropperDialog(this, this.usedImage.getImageSource(), this.usedImage.getBitmapPortion(true), this.usedImage.getRotation(), this.usedImage.isCircular(), true, this.usedImage.isFlipH(), this.usedImage.isFlipV(), false);
+            if (this.usedImage.forcedDims) {
+                imageCropperDialog.lockAspect(true);
+            }
+            imageCropperDialog.setCropListener(new ImageCropperDialog.OnCropEventListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.21
+                @Override // com.imaginstudio.imagetools.pixellab.Image.ImageCropperDialog.OnCropEventListener
+                public void cropDone(RectF rectF, int i10, boolean z, boolean z2, boolean z3, int[] iArr) {
+                    MainActivity.this.usedImage.setFlipH(z2);
+                    MainActivity.this.usedImage.setFlipV(z3);
+                    MainActivity.this.usedImage.setCircular(z);
+                    MainActivity.this.usedImage.updateBitmapPortion(rectF, i10, MainActivity.this.getApplicationContext());
+                    MainActivity.this.updateBackground(true);
                 }
-            } else if (i == 39) {
-                this.usedImage.rotate90();
-                updateBackground(true);
-            } else if (i == 66) {
-                ImageCropperDialog imageCropperDialog = new ImageCropperDialog(this, this.usedImage.getImageSource(), this.usedImage.getBitmapPortion(true), this.usedImage.getRotation(), this.usedImage.isCircular(), true, this.usedImage.isFlipH(), this.usedImage.isFlipV(), false);
-                if (this.usedImage.forcedDims) {
-                    imageCropperDialog.lockAspect(true);
-                }
-                imageCropperDialog.setCropListener(new ImageCropperDialog.OnCropEventListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.21
-                    @Override // com.imaginstudio.imagetools.pixellab.Image.ImageCropperDialog.OnCropEventListener
-                    public void cropDone(RectF rectF, int i10, boolean z, boolean z2, boolean z3, int[] iArr) {
-                        MainActivity.this.usedImage.setFlipH(z2);
-                        MainActivity.this.usedImage.setFlipV(z3);
-                        MainActivity.this.usedImage.setCircular(z);
-                        MainActivity.this.usedImage.updateBitmapPortion(rectF, i10, MainActivity.this.getApplicationContext());
-                        MainActivity.this.updateBackground(true);
-                    }
-                });
-                imageCropperDialog.show();
-            } else if (i == 33 || i == 43) {
-                i2 = 21;
-                i3 = 12;
-                i4 = 20;
-                i5 = -82;
-                i6 = -84;
-                i7 = -60;
-                i8 = 13;
-                expandOptionFor(i, componentType, arrayList);
-            } else if (i == 58) {
-                this.usedImage.setAsColor(0);
-                updateBackground();
+            });
+            imageCropperDialog.show();
+        } else if (i == 33 || i == 43) {
+            expandOptionFor(i, componentType, arrayList);
+        } else if (i == 58) {
+            this.usedImage.setAsColor(0);
+            updateBackground();
+        } else if (i == 31) {
+            pickGalleryImage(13);
+        } else if (i == 65) {
+            int actualWidth = this.usedImage.getActualWidth();
+            int actualHeight = this.usedImage.getActualHeight();
+            if (this.usedImage.forcedDims) {
+                i9 = actualWidth;
+                iMax = actualHeight;
             } else {
-                if (i == 31) {
-                    i8 = 13;
-                    pickGalleryImage(13);
-                } else {
-                    i8 = 13;
-                    if (i == 65) {
-                        int actualWidth = this.usedImage.getActualWidth();
-                        int actualHeight = this.usedImage.getActualHeight();
-                        if (this.usedImage.forcedDims) {
-                            i9 = actualWidth;
-                            iMax = actualHeight;
-                        } else {
-                            int width = this.usedImage.getWidth();
-                            int height = this.usedImage.getHeight();
-                            int iMax2 = (int) ((appDefault.DIM_PRESET_DEFAULT * width) / Math.max(width, height));
-                            iMax = (int) ((appDefault.DIM_PRESET_DEFAULT * height) / Math.max(width, height));
-                            i9 = iMax2;
-                        }
-                        new imageSizeDialog(this, helperClass.getUsedBitmapBg() != null, i9, iMax, new imageSizeDialog.imageSizeListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.22
-                            @Override // com.imaginstudio.imagetools.pixellab.imageSizeDialog.imageSizeListener
-                            public void onSizePicked(int i10, int i11, boolean z) {
-                                MainActivity.this.usedImage.setForcedDims(i10, i11, z, MainActivity.this.getApplicationContext());
-                                MainActivity.this.updateBackground(true);
-                            }
-                        }).show();
-                    } else if (i == 32) {
-                        checkPermissionsAndDo(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.23
-                            @Override // java.lang.Runnable
-                            public void run() {
-                                MainActivity.this.takeCameraImage();
-                            }
-                        });
-                    } else {
-                        if (i == 2) {
-                            i3 = 12;
-                            startActivityForResult(new Intent(this, (Class<?>) quotes_browser.class), 12);
-                            quoteOpened();
-                            i2 = 21;
-                        } else {
-                            i2 = 21;
-                            i3 = 12;
-                            if (i == 21) {
-                                ImageSource imageSource = new ImageSource();
-                                imageSource.setAssetsPath("misc/empty", true);
-                                this.textContain.addNewShape(ShapeComponent.SHAPE_TYPE_STICKER, imageSource, true, 0.0f, 0.0f, dpToPixels(60), dpToPixels(60));
-                                expandOptionFor(i, componentType, arrayList);
-                            } else if (i == 29) {
-                                i4 = 20;
-                                pickGalleryImage(20);
-                                i5 = -82;
-                                i6 = -84;
-                                i7 = -60;
-                            } else {
-                                i4 = 20;
-                                if (i != -30) {
-                                    i5 = -82;
-                                    if (i != -82) {
-                                        i6 = -84;
-                                        if (i != -84) {
-                                            i7 = -60;
-                                            if (i == -60) {
-                                            }
-                                        }
-                                        expandOptionFor(i, componentType, arrayList);
-                                    }
-                                    i7 = -60;
-                                    expandOptionFor(i, componentType, arrayList);
-                                } else {
-                                    i5 = -82;
-                                }
-                                i6 = -84;
-                                i7 = -60;
-                                expandOptionFor(i, componentType, arrayList);
-                            }
-                        }
-                        i4 = 20;
-                        i5 = -82;
-                        i6 = -84;
-                        i7 = -60;
-                    }
-                }
-                i2 = 21;
-                i3 = 12;
-                i4 = 20;
-                i5 = -82;
-                i6 = -84;
-                i7 = -60;
+                int width = this.usedImage.getWidth();
+                int height = this.usedImage.getHeight();
+                i9 = (int) ((appDefault.DIM_PRESET_DEFAULT * width) / Math.max(width, height));
+                iMax = (int) ((appDefault.DIM_PRESET_DEFAULT * height) / Math.max(width, height));
             }
-            if (this.textContain.curr_id_shape != -1) {
-                if (i != 38 || i == 25 || i == 46 || i == 63 || i == 61 || i == 27 || i == 62 || i == 35 || i == 52 || i == 85 || i == 36 || i == 57 || i == 91 || i == 59 || i == 37 || i == -83 || ((i == 22 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_STICKER) || i == 51)) {
-                    expandOptionFor(i, componentType, arrayList);
-                } else if (i == 22 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_GALLERY) {
-                    pickGalleryImage(21);
-                } else if (i == -88 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_BEZIER) {
-                    this.bezierPanel.prepareEdit(this.textContain.getCurrentShape());
-                    expandOptionFor(-82, componentType, arrayList);
-                } else if (i == -90 && this.textContain.getCurrentShape().getShapeType() == ShapeComponent.SHAPE_TYPE_ARROW) {
-                    this.arrowPanel.prepareEdit(this.textContain.getCurrentShape());
-                    expandOptionFor(-84, componentType, arrayList);
-                } else if (i == -89 && this.textContain.getCurrentShape().getShapeType() == ShapeComponent.SHAPE_TYPE_SHAPE) {
-                    this.shapesCreatorTool.prepareEdit(this.textContain.getCurrentShape());
-                    expandOptionFor(-60, componentType, arrayList);
-                } else if (i == 67) {
-                    showCropForCurrentShape();
-                } else if (i == 23) {
-                    removeObject();
-                } else if (i == 24) {
-                    this.textContain.copyCurrentShape();
-                } else if (i == 28) {
-                    this.textContain.moveCurrShapeToFront();
-                } else if (i == 45) {
-                    this.textContain.moveCurrShapeToBack();
-                } else if (i == 93) {
-                    if (this.selectSubjectController != null) {
-                        this.selectSubjectController.selectFromCurrentShape();
-                    }
-                } else if (i == 81) {
-                    new EraseBitmapDialog(this, this.textContain.getCurrentShape().getBmpPathMasks(), this.textContain.getCurrentShape().getCurrBitmap(), new EraseBitmapDialog.EraseBitmapInterface() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.24
-                        @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.EraseBitmapDialog.EraseBitmapInterface
-                        public void OnDoneErase(BmpPathMasks bmpPathMasks) {
-                            if (MainActivity.this.textContain.getCurrentShape() != null) {
-                                MainActivity mainActivity = MainActivity.this;
-                                mainActivity.saveCurrShapeState(mainActivity.textContain.getCurrentShape());
-                                MainActivity.this.textContain.getCurrentShape().setBmpPathMasks(bmpPathMasks);
-                            }
-                        }
-                    }).show();
+            new imageSizeDialog(this, helperClass.getUsedBitmapBg() != null, i9, iMax, new imageSizeDialog.imageSizeListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.22
+                @Override // com.imaginstudio.imagetools.pixellab.imageSizeDialog.imageSizeListener
+                public void onSizePicked(int i10, int i11, boolean z) {
+                    MainActivity.this.usedImage.setForcedDims(i10, i11, z, MainActivity.this.getApplicationContext());
+                    MainActivity.this.updateBackground(true);
                 }
-            }
-            if (this.textContain.curr_id != -1) {
-                if (i == 3) {
-                    new textEditorDialog(this, this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).returnText(), new textEditorDialog.onTextChangedListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.25
-                        @Override // com.imaginstudio.imagetools.pixellab.textEditorDialog.onTextChangedListener
-                        public void onTextDone(String str) {
-                            MainActivity.this.doneEditing();
+            }).show();
+        } else if (i == 32) {
+            checkPermissionsAndDo(new Runnable() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.23
+                @Override // java.lang.Runnable
+                public void run() {
+                    MainActivity.this.takeCameraImage();
+                }
+            });
+        } else if (i == 2) {
+            startActivityForResult(new Intent(this, (Class<?>) quotes_browser.class), 12);
+            quoteOpened();
+        } else if (i == 21) {
+            ImageSource imageSource = new ImageSource();
+            imageSource.setAssetsPath("misc/empty", true);
+            this.textContain.addNewShape(ShapeComponent.SHAPE_TYPE_STICKER, imageSource, true, 0.0f, 0.0f, dpToPixels(60), dpToPixels(60));
+            expandOptionFor(i, componentType, arrayList);
+        } else if (i == 29) {
+            pickGalleryImage(20);
+        } else if (i == -30 || i == -82 || i == -84 || i == -60) {
+            expandOptionFor(i, componentType, arrayList);
+        } else if (this.textContain.curr_id_shape != -1) {
+            if (i == 38 || i == 25 || i == 46 || i == 63 || i == 61 || i == 27 || i == 62 || i == 35 || i == 52 || i == 85 || i == 36 || i == 57 || i == 91 || i == 59 || i == 37 || i == -83 || ((i == 22 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_STICKER) || i == 51)) {
+                expandOptionFor(i, componentType, arrayList);
+            } else if (i == 22 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_GALLERY) {
+                pickGalleryImage(21);
+            } else if (i == -88 && this.textContain.shapes.get(Integer.valueOf(this.textContain.curr_id_shape)).getShapeType() == ShapeComponent.SHAPE_TYPE_BEZIER) {
+                this.bezierPanel.prepareEdit(this.textContain.getCurrentShape());
+                expandOptionFor(-82, componentType, arrayList);
+            } else if (i == -90 && this.textContain.getCurrentShape().getShapeType() == ShapeComponent.SHAPE_TYPE_ARROW) {
+                this.arrowPanel.prepareEdit(this.textContain.getCurrentShape());
+                expandOptionFor(-84, componentType, arrayList);
+            } else if (i == -89 && this.textContain.getCurrentShape().getShapeType() == ShapeComponent.SHAPE_TYPE_SHAPE) {
+                this.shapesCreatorTool.prepareEdit(this.textContain.getCurrentShape());
+                expandOptionFor(-60, componentType, arrayList);
+            } else if (i == 67) {
+                showCropForCurrentShape();
+            } else if (i == 23) {
+                removeObject();
+            } else if (i == 24) {
+                this.textContain.copyCurrentShape();
+            } else if (i == 28) {
+                this.textContain.moveCurrShapeToFront();
+            } else if (i == 45) {
+                this.textContain.moveCurrShapeToBack();
+            } else if (i == 93) {
+                ShapeComponent currentShape = this.textContain.getCurrentShape();
+                if (currentShape != null && currentShape.getShapeType() == ShapeComponent.SHAPE_TYPE_GALLERY && this.selectSubjectController != null) {
+                    this.selectSubjectController.selectFromCurrentShape();
+                }
+            } else if (i == 81) {
+                new EraseBitmapDialog(this, this.textContain.getCurrentShape().getBmpPathMasks(), this.textContain.getCurrentShape().getCurrBitmap(), new EraseBitmapDialog.EraseBitmapInterface() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.24
+                    @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.EraseBitmapDialog.EraseBitmapInterface
+                    public void OnDoneErase(BmpPathMasks bmpPathMasks) {
+                        if (MainActivity.this.textContain.getCurrentShape() != null) {
                             MainActivity mainActivity = MainActivity.this;
-                            mainActivity.saveCurrTextState(mainActivity.textContain.getCurrentText());
-                            MainActivity.this.textContain.editCurrentText(str);
+                            mainActivity.saveCurrShapeState(mainActivity.textContain.getCurrentShape());
+                            MainActivity.this.textContain.getCurrentShape().setBmpPathMasks(bmpPathMasks);
                         }
-                    }).show();
-                } else if (i == 0) {
-                    removeObject();
-                } else if (i == 8) {
-                    fontDialogFragment fontdialogfragment = new fontDialogFragment();
-                    fontdialogfragment.setInitParams(this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).returnText(), this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).getFonts().copy());
-                    fontdialogfragment.setInterface(new fontDialogFragment.fontDialogInterface() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.26
-                        @Override // com.imaginstudio.imagetools.pixellab.font.fontDialogFragment.fontDialogInterface
-                        public void onOkButton(spansIntervals spansintervals) {
-                            if (MainActivity.this.textContain.curr_id != -1) {
-                                MainActivity mainActivity = MainActivity.this;
-                                mainActivity.saveCurrTextState(mainActivity.textContain.getCurrentText());
-                                MainActivity.this.textContain.texts.get(Integer.valueOf(MainActivity.this.textContain.curr_id)).setTextFont(spansintervals);
-                                MainActivity.this.fontApplied();
-                            }
-                        }
-                    });
-                    fontdialogfragment.show(getSupportFragmentManager(), "item_font_dialog");
-                } else if (i == 14) {
-                    this.textContain.copyCurrentText();
-                } else if (i == 26) {
-                    this.textContain.moveCurrTextToFront();
-                } else if (i == 44) {
-                    this.textContain.moveCurrTextToBack();
-                } else if (i != 5 || i == 6 || i == 4 || i == 49 || i == 50 || i == 7 || i == 9 || i == 10 || i == 20 || i == 11 || i == 12 || i == 13 || i == 47 || i == 92 || i == 48 || i == 64 || i == 15 || i == -16 || i == 17 || i == 18 || i == 19 || i == 86 || i == 36 || i == 37) {
-                    expandOptionFor(i, componentType, arrayList);
-                } else if (i == 78) {
-                    if (this.quickShapeMenu != null) {
-                        int[] menuOffsetForLocation = getMenuOffsetForLocation(this.textStylesMenu, getTextStylesButtonRegion());
-                        this.textStylesMenu.showAtLocation(this.workingArea, 0, menuOffsetForLocation[0], menuOffsetForLocation[1]);
                     }
-                } else if (i == 80) {
-                    saveCurrentTextAsStyle();
-                } else if (i == 79) {
-                    new stylesBrowser(this, new stylesBrowser.stylePickEvent() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.27
-                        @Override // com.imaginstudio.imagetools.pixellab.stylesBrowser.stylePickEvent
-                        public void loadStyle(String str, boolean z) {
-                            MainActivity.this.applyStyle(str, z);
-                        }
-
-                        @Override // com.imaginstudio.imagetools.pixellab.stylesBrowser.stylePickEvent
-                        public void removeStyle(String str) {
-                            MainActivity.this.removePreset(str);
-                        }
-                    }).show();
-                }
+                }).show();
             }
-            if (i < 0) {
-                toggleNonModalControls(false);
-            }
-        }
-        this.textContain.addNewText(this.bg_layout.getContrastColor());
-        i2 = 21;
-        i3 = 12;
-        i4 = 20;
-        i5 = -82;
-        i6 = -84;
-        i7 = -60;
-        i8 = 13;
-        if (this.textContain.curr_id_shape != -1) {
-            if (i != 38) {
-                expandOptionFor(i, componentType, arrayList);
-            } else {
-                expandOptionFor(i, componentType, arrayList);
-            }
-        }
-        if (this.textContain.curr_id != -1) {
+        } else if (this.textContain.curr_id != -1) {
             if (i == 3) {
                 new textEditorDialog(this, this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).returnText(), new textEditorDialog.onTextChangedListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.25
                     @Override // com.imaginstudio.imagetools.pixellab.textEditorDialog.onTextChangedListener
@@ -1828,9 +1674,9 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             } else if (i == 0) {
                 removeObject();
             } else if (i == 8) {
-                fontDialogFragment fontdialogfragment2 = new fontDialogFragment();
-                fontdialogfragment2.setInitParams(this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).returnText(), this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).getFonts().copy());
-                fontdialogfragment2.setInterface(new fontDialogFragment.fontDialogInterface() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.26
+                fontDialogFragment fontdialogfragment = new fontDialogFragment();
+                fontdialogfragment.setInitParams(this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).returnText(), this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).getFonts().copy());
+                fontdialogfragment.setInterface(new fontDialogFragment.fontDialogInterface() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.26
                     @Override // com.imaginstudio.imagetools.pixellab.font.fontDialogFragment.fontDialogInterface
                     public void onOkButton(spansIntervals spansintervals) {
                         if (MainActivity.this.textContain.curr_id != -1) {
@@ -1841,17 +1687,34 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                         }
                     }
                 });
-                fontdialogfragment2.show(getSupportFragmentManager(), "item_font_dialog");
+                fontdialogfragment.show(getSupportFragmentManager(), "item_font_dialog");
             } else if (i == 14) {
                 this.textContain.copyCurrentText();
             } else if (i == 26) {
                 this.textContain.moveCurrTextToFront();
             } else if (i == 44) {
                 this.textContain.moveCurrTextToBack();
-            } else if (i != 5) {
+            } else if (i == 5 || i == 6 || i == 4 || i == 49 || i == 50 || i == 7 || i == 9 || i == 10 || i == 20 || i == 11 || i == 12 || i == 13 || i == 47 || i == 92 || i == 48 || i == 64 || i == 15 || i == -16 || i == 17 || i == 18 || i == 19 || i == 86 || i == 36 || i == 37) {
                 expandOptionFor(i, componentType, arrayList);
-            } else {
-                expandOptionFor(i, componentType, arrayList);
+            } else if (i == 78) {
+                if (this.quickShapeMenu != null) {
+                    int[] menuOffsetForLocation = getMenuOffsetForLocation(this.textStylesMenu, getTextStylesButtonRegion());
+                    this.textStylesMenu.showAtLocation(this.workingArea, 0, menuOffsetForLocation[0], menuOffsetForLocation[1]);
+                }
+            } else if (i == 80) {
+                saveCurrentTextAsStyle();
+            } else if (i == 79) {
+                new stylesBrowser(this, new stylesBrowser.stylePickEvent() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.27
+                    @Override // com.imaginstudio.imagetools.pixellab.stylesBrowser.stylePickEvent
+                    public void loadStyle(String str, boolean z) {
+                        MainActivity.this.applyStyle(str, z);
+                    }
+
+                    @Override // com.imaginstudio.imagetools.pixellab.stylesBrowser.stylePickEvent
+                    public void removeStyle(String str) {
+                        MainActivity.this.removePreset(str);
+                    }
+                }).show();
             }
         }
         if (i < 0) {
@@ -1895,45 +1758,67 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
     }
 
     public void doneEditing() {
-        if (this.textContain.getSelectedComponent() != null) {
-            this.textContain.getSelectedComponent().clearListeners();
+        doneEditingInternal(true);
+    }
+
+    public void doneEditingFromDestroyView() {
+        doneEditingInternal(false);
+    }
+
+    private void doneEditingInternal(boolean popBackStack) {
+        if (this.isDoneEditing) {
+            return;
         }
-        this.bezierPanel.setVisibility(8);
-        this.bezierPanel.clearMe();
-        this.arrowPanel.setVisibility(8);
-        this.arrowPanel.clearMe();
-        this.drawingPanel.setVisibility(8);
-        this.drawingPanel.clearMe();
-        this.shapesCreatorTool.setVisibility(8);
-        this.shapesCreatorTool.clearMe();
-        this.perspectiveTool.disable();
-        this.colorPickerTool.disable();
-        FragmentManager supportFragmentManager = getSupportFragmentManager();
-        FragmentTransaction fragmentTransactionBeginTransaction = supportFragmentManager.beginTransaction();
+        this.isDoneEditing = true;
         try {
-            supportFragmentManager.popBackStackImmediate();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        ControlsHolder controlsHolder = (ControlsHolder) supportFragmentManager.findFragmentByTag("fragment_tools");
-        if (controlsHolder != null) {
-            fragmentTransactionBeginTransaction.show(controlsHolder);
-        }
-        optionExpand optionexpand = (optionExpand) supportFragmentManager.findFragmentByTag("option_expand");
-        if (optionexpand != null) {
-            fragmentTransactionBeginTransaction.remove(optionexpand);
-        }
-        try {
-            fragmentTransactionBeginTransaction.commitAllowingStateLoss();
-        } catch (Exception e2) {
-            e2.printStackTrace();
-        }
-        recycleFragments();
-        if (this.minimizedLayersForAction) {
-            maximizeLayers();
-        }
-        if (this.hiddenNonModal) {
-            toggleNonModalControls(true);
+            if (this.textContain.getSelectedComponent() != null) {
+                this.textContain.getSelectedComponent().clearListeners();
+            }
+            this.bezierPanel.setVisibility(8);
+            this.bezierPanel.clearMe();
+            this.arrowPanel.setVisibility(8);
+            this.arrowPanel.clearMe();
+            this.drawingPanel.setVisibility(8);
+            this.drawingPanel.clearMe();
+            this.shapesCreatorTool.setVisibility(8);
+            this.shapesCreatorTool.clearMe();
+            this.perspectiveTool.disable();
+            this.colorPickerTool.disable();
+            FragmentManager supportFragmentManager = getSupportFragmentManager();
+            if (!supportFragmentManager.isDestroyed()) {
+                if (popBackStack && supportFragmentManager.getBackStackEntryCount() > 0 && !supportFragmentManager.isStateSaved()) {
+                    try {
+                        supportFragmentManager.popBackStackImmediate();
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                }
+                FragmentTransaction fragmentTransactionBeginTransaction = supportFragmentManager.beginTransaction();
+                ControlsHolder controlsHolder = (ControlsHolder) supportFragmentManager.findFragmentByTag("fragment_tools");
+                if (controlsHolder != null) {
+                    fragmentTransactionBeginTransaction.show(controlsHolder);
+                }
+                if (popBackStack) {
+                    optionExpand optionexpand = (optionExpand) supportFragmentManager.findFragmentByTag("option_expand");
+                    if (optionexpand != null) {
+                        fragmentTransactionBeginTransaction.remove(optionexpand);
+                    }
+                }
+                try {
+                    fragmentTransactionBeginTransaction.commitAllowingStateLoss();
+                } catch (Exception e2) {
+                    e2.printStackTrace();
+                }
+            }
+            recycleFragments();
+            if (this.minimizedLayersForAction) {
+                maximizeLayers();
+            }
+            if (this.hiddenNonModal) {
+                toggleNonModalControls(true);
+            }
+        } finally {
+            this.isDoneEditing = false;
         }
     }
 
@@ -2036,7 +1921,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                 if (z) {
                     Intent intent2 = new Intent("android.intent.action.SEND");
                     intent2.setType(string);
-                    intent2.putExtra("android.intent.extra.TEXT", "made using PixelLab");
+                    intent2.putExtra("android.intent.extra.TEXT", "made using Captz Edit");
                     intent2.putExtra("android.intent.extra.STREAM", uriForFile);
                     intent2.setPackage(str);
                     intent2.addFlags(1);
@@ -2681,6 +2566,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         this.workingArea.addView(this.vignetteEffect, new FrameLayout.LayoutParams(-1, -1));
         this.workingArea.addView(this.gridPanel);
         this.selectSubjectController = new SelectSubjectController(this, this.workingArea);
+        commonFuncs.setAppCacheDir(getCacheDir());
         FragmentManager supportFragmentManager = getSupportFragmentManager();
         FragmentTransaction fragmentTransactionBeginTransaction = supportFragmentManager.beginTransaction();
         this.fragmentTools = new ControlsHolder();
@@ -3123,7 +3009,11 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             return null;
         }
         Context applicationContext = getApplicationContext();
-        File cacheFile = commonFuncs.getCacheFile(commonFuncs.generateName("imported"));
+        File cacheDir = new File(applicationContext.getCacheDir(), "imported_cache");
+        if (!cacheDir.exists()) {
+            cacheDir.mkdirs();
+        }
+        File cacheFile = new File(cacheDir, commonFuncs.generateName("imported"));
         try (InputStream inputStream = applicationContext.getContentResolver().openInputStream(uri)) {
             if (inputStream == null) {
                 return null;

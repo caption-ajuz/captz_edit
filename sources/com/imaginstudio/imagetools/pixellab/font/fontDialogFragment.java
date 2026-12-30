@@ -16,6 +16,8 @@ import com.imaginstudio.imagetools.pixellab.controls.widgets.textSelector;
 /* JADX INFO: loaded from: classes.dex */
 public class fontDialogFragment extends DialogFragment {
     fontDialogInterface fo = null;
+    private int initSelEnd = -1;
+    private int initSelStart = -1;
     private spansIntervals previewFonts;
     private String previewText;
     private SlidingTabLayout titleStrip;
@@ -40,7 +42,11 @@ public class fontDialogFragment extends DialogFragment {
         this.viewPager = (ViewPager) this.view.findViewById(R.id.fonts_pager);
         this.titleStrip = (SlidingTabLayout) this.view.findViewById(R.id.fonts_titleStrip);
         ((textSelector) this.view.findViewById(R.id.textFont)).setFonts(this.previewFonts);
-        ((textSelector) this.view.findViewById(R.id.textFont)).updateText(this.previewText);
+        textSelector textselector = (textSelector) this.view.findViewById(R.id.textFont);
+        textselector.updateText(this.previewText);
+        if (this.initSelStart >= 0 && this.initSelEnd > this.initSelStart) {
+            textselector.setSelection(this.initSelStart, this.initSelEnd);
+        }
         this.viewPager.setAdapter(new FontDialogPagerAdapter(getChildFragmentManager(), getActivity().getApplicationContext(), (textSelector) this.view.findViewById(R.id.textFont)));
         this.titleStrip.setDistributeEvenly(true);
         this.titleStrip.setViewPager(this.viewPager);
@@ -104,6 +110,11 @@ public class fontDialogFragment extends DialogFragment {
     public void setInitParams(String str, spansIntervals spansintervals) {
         this.previewText = str;
         this.previewFonts = spansintervals;
+    }
+
+    public void setInitialSelection(int i, int i2) {
+        this.initSelStart = i;
+        this.initSelEnd = i2;
     }
 
     public void setInterface(fontDialogInterface fontdialoginterface) {

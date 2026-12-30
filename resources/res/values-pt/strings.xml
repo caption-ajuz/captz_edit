@@ -182,7 +182,7 @@
     <string name="error_save_to_gallery">Salvar na galeria</string>
     <string name="error_saving">Houve um problema ao salvar …</string>
     <string name="error_saving_preset">Houve um problema ao salvar o projeto!</string>
-    <string name="exit_confirm">Tem certeza que deseja sair do PixelLab ?</string>
+    <string name="exit_confirm">Tem certeza que deseja sair do Captz Edit ?</string>
     <string name="extrude_stroke">Excluir contorno</string>
     <string name="feedback_bug">Erro</string>
     <string name="feedback_cancel">Cancelar</string>
@@ -243,7 +243,7 @@
     <string name="open_dot_plp">Abrir .plp</string>
     <string name="open_only">Apenas abrir</string>
     <string name="open_plp">Abrir arquivo .plp</string>
-    <string name="open_plp_file">Abrir um projeto PixelLab</string>
+    <string name="open_plp_file">Abrir um projeto Captz Edit</string>
     <string name="operation_confirmation">Confirmação</string>
     <string name="option_affect_shadow">Afetar a sombra</string>
     <string name="option_angle">Ângulo</string>

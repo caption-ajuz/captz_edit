@@ -364,6 +364,9 @@ public class CustomTextView extends TextView {
         applySpacing(spannableString);
         removeSpans(spannableString);
         for (interval intervalVar : this.fontsIds.getIntervals()) {
+            if (intervalVar.getFont() == null || intervalVar.getFont().getTypeface() == null) {
+                continue;
+            }
             int iMax = Math.max(0, offsetStart(intervalVar.getStart()));
             int iMin = Math.min(offsetEnd(intervalVar.getStart(), intervalVar.getEnd(), iMax), getText().length());
             if (iMax < getText().length() && iMin >= iMax) {

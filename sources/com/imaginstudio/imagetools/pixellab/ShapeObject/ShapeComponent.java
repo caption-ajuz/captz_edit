@@ -530,7 +530,8 @@ public class ShapeComponent extends AbstractComponent {
                     Iterator<ColorTolerance> it2 = it;
                     int iColorDist2 = colorDist2(iRed, iGreen, iBlue, iRed2, iGreen2, iBlue2);
                     if (iColorDist2 <= i4) {
-                        iArgb = Color.argb(Math.min((int) ((iColorDist2 / i4) * 255.0f), iAlpha), iRed, iGreen, iBlue);
+                        float ratio = i4 > 0 ? iColorDist2 / (float) i4 : 0.0f;
+                        iArgb = Color.argb(Math.min((int) (ratio * 255.0f), iAlpha), iRed, iGreen, iBlue);
                     }
                     it = it2;
                 }

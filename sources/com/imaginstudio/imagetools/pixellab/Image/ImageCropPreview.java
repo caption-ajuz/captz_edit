@@ -430,6 +430,14 @@ public class ImageCropPreview extends View {
         Rect rect = this.bounds;
         int i5 = this.padding;
         rect.inset(i5, i5);
+        if (i > 0 && i2 > 0 && this.image != null && !this.image.isRecycled()) {
+            imageUpdated();
+        }
+    }
+
+    public void clearImage() {
+        this.image = null;
+        invalidate();
     }
 
     @Override // android.view.View

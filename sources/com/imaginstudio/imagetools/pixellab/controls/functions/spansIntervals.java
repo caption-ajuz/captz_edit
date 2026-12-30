@@ -12,6 +12,11 @@ public class spansIntervals {
 
     public void addInterval(interval intervalVar) {
         if (intervalVar.getBase().isInterval()) {
+            if (intervalVar.getFont() != null || intervalVar.getColor() != 0) {
+                removeInterval(intervalVar.getStart(), intervalVar.getEnd());
+                this.intervals.add(intervalVar);
+                return;
+            }
             for (interval intervalVar2 : this.intervals) {
                 if (!intervalVar.getBase().contains(intervalVar2.getBase())) {
                     this.tmpIntervals.add(intervalVar2);
@@ -78,7 +83,10 @@ public class spansIntervals {
             } else {
                 for (baseInterval baseinterval : intervalVar.getBase().removeInterval(new baseInterval(i, i2))) {
                     if (baseinterval.isInterval()) {
-                        this.tmpIntervals.add(new interval(baseinterval.getStart(), baseinterval.getEnd()));
+                        interval split = new interval(baseinterval.getStart(), baseinterval.getEnd());
+                        split.setColor(intervalVar.getColor());
+                        split.setFont(intervalVar.getFont());
+                        this.tmpIntervals.add(split);
                     }
                 }
             }

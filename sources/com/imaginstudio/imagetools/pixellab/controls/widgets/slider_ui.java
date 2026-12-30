@@ -70,7 +70,7 @@ public class slider_ui extends LinearLayout {
     }
 
     public void setBarMin(int i) {
-        this.seekBar.setMax(i);
+        this.seekBar.setMin(i);
     }
 
     public void setBarValue(int i) {

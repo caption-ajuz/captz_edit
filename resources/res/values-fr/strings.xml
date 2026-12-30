@@ -200,7 +200,7 @@
     <string name="error_save_to_gallery">vers galerie</string>
     <string name="error_saving">Une erreur s\'est produite lors de l\'enregistrement</string>
     <string name="error_saving_preset">il y avait un problème lors de l\'enregistrement du préréglage!</string>
-    <string name="exit_confirm">Êtes-vous sûr de vouloir quitter PixelLab ?</string>
+    <string name="exit_confirm">Êtes-vous sûr de vouloir quitter Captz Edit ?</string>
     <string name="extrude_stroke">inclure trait</string>
     <string name="feedback_bug">Problème</string>
     <string name="feedback_cancel">Annuler</string>
@@ -261,7 +261,7 @@
     <string name="open_dot_plp">ouvrir .plp</string>
     <string name="open_only">ouvrir seulement</string>
     <string name="open_plp">ouvrir fichier .plp</string>
-    <string name="open_plp_file">Ouverire un projet PixelLab</string>
+    <string name="open_plp_file">Ouverire un projet Captz Edit</string>
     <string name="operation_confirmation">Confirmation</string>
     <string name="option_affect_shadow">affecter l\'ombre</string>
     <string name="option_angle">Angle</string>

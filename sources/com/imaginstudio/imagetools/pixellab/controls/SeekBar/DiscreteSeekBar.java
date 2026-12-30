@@ -384,7 +384,8 @@ public class DiscreteSeekBar extends View {
         } else if (i2 > width) {
             i2 = width;
         }
-        float f = (i2 - paddingLeft) / (width - paddingLeft);
+        int span = width - paddingLeft;
+        float f = span > 0 ? (i2 - paddingLeft) / (float) span : 0.0f;
         if (isRtl()) {
             f = 1.0f - f;
         }
@@ -492,7 +493,9 @@ public class DiscreteSeekBar extends View {
         int i2 = intrinsicWidth / 2;
         int i3 = this.mValue;
         int i4 = this.mMin;
-        updateThumbPos((int) ((((i3 - i4) / (this.mMax - i4)) * ((getWidth() - ((getPaddingRight() + i2) + i)) - ((getPaddingLeft() + i2) + i))) + 0.5f));
+        int range = this.mMax - i4;
+        float ratio = range > 0 ? (i3 - i4) / (float) range : 0.0f;
+        updateThumbPos((int) ((ratio * ((getWidth() - ((getPaddingRight() + i2) + i)) - ((getPaddingLeft() + i2) + i))) + 0.5f));
     }
 
     void animateSetProgress(int i) {
@@ -678,6 +681,10 @@ public class DiscreteSeekBar extends View {
             this.mDownX = motionEvent.getX();
             startDragging(motionEvent, isInScrollingContainer());
         } else if (actionMasked == 1) {
+            if (!isDragging() && this.mAllowTrackClick) {
+                startDragging(motionEvent, false);
+                updateDragging(motionEvent);
+            }
             stopDragging();
         } else if (actionMasked != 2) {
             if (actionMasked == 3) {
@@ -724,6 +731,9 @@ public class DiscreteSeekBar extends View {
         int i3 = this.mValue;
         if (i3 < this.mMin || i3 > this.mMax) {
             setProgress(this.mMin);
+        } else {
+            updateProgressMessage(this.mValue);
+            updateThumbPosFromCurrentProgress();
         }
     }
 
@@ -737,6 +747,9 @@ public class DiscreteSeekBar extends View {
         int i3 = this.mValue;
         if (i3 < this.mMin || i3 > this.mMax) {
             setProgress(this.mMin);
+        } else {
+            updateProgressMessage(this.mValue);
+            updateThumbPosFromCurrentProgress();
         }
     }
 

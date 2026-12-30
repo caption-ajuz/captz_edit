@@ -162,9 +162,12 @@ public class textSelector extends AppCompatTextView {
             spannableString.removeSpan(customTypefaceSpan);
         }
         for (interval intervalVar : this.fontsIds.getIntervals()) {
+            if (intervalVar.getFont() == null || intervalVar.getFont().getTypeface() == null) {
+                continue;
+            }
             int iMax = Math.max(0, intervalVar.getStart());
             int iMin = Math.min(intervalVar.getEnd(), getText().length());
-            if (iMax < getText().length()) {
+            if (iMax < getText().length() && iMin >= iMax) {
                 spannableString.setSpan(new CustomTypefaceSpan(intervalVar.getFont().getTypeface()), iMax, iMin, 34);
             }
         }

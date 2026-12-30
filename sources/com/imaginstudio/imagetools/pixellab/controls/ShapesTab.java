@@ -42,6 +42,13 @@ public class ShapesTab extends Fragment {
         ViewGroup viewGroup3 = (ViewGroup) this.v.findViewById(R.id.shape_selected);
         addClickListenersTo(viewGroup2);
         addClickListenersTo(viewGroup3);
+        if (getActivity() instanceof MainActivity) {
+            MainActivity activity = (MainActivity) getActivity();
+            ShapeComponent currentShape = activity.textContain != null ? activity.textContain.getCurrentShape() : null;
+            togglePanels(currentShape != null, currentShape != null ? currentShape.getShapeType() : -1);
+        } else {
+            togglePanels(false, -1);
+        }
         return this.v;
     }
 
@@ -53,7 +60,11 @@ public class ShapesTab extends Fragment {
             this.v.findViewById(R.id.ui_shape_reselect).setVisibility((i == ShapeComponent.SHAPE_TYPE_GALLERY || i == ShapeComponent.SHAPE_TYPE_STICKER) ? 0 : 8);
             View selectSubjectView = this.v.findViewById(R.id.ui_shape_select_subject);
             if (selectSubjectView != null) {
-                selectSubjectView.setVisibility((i == ShapeComponent.SHAPE_TYPE_GALLERY || i == ShapeComponent.SHAPE_TYPE_STICKER) ? 0 : 8);
+                boolean isGalleryImage = z && i == ShapeComponent.SHAPE_TYPE_GALLERY;
+                selectSubjectView.setVisibility(isGalleryImage ? View.VISIBLE : View.GONE);
+                if (selectSubjectView instanceof option_ui) {
+                    ((option_ui) selectSubjectView).setClickEnabled(isGalleryImage);
+                }
             }
             this.v.findViewById(R.id.ui_shape_edit_bezier).setVisibility(i == ShapeComponent.SHAPE_TYPE_BEZIER ? 0 : 8);
             this.v.findViewById(R.id.ui_shape_edit_shape).setVisibility(i == ShapeComponent.SHAPE_TYPE_SHAPE ? 0 : 8);
