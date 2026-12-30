@@ -83,7 +83,7 @@ public class ImageErasePreviewer extends FrameLayout implements ImageEraseView.O
         canvas.drawCircle(0.0f, 0.0f, this.previewRad, this.pntStrokeInv);
         canvas.drawCircle(0.0f, 0.0f, this.previewRad, this.pntStroke);
         Bitmap bitmap = this.bmp;
-        int contrastColor = commonFuncs.getContrastColor(bitmap.getPixel(Math.max(0, Math.min((int) (this.relX / fWidth), bitmap.getWidth() - 1)), Math.min(0, Math.min((int) (this.relY / fWidth), this.bmp.getHeight() - 1))));
+        int contrastColor = commonFuncs.getContrastColor(bitmap.getPixel(Math.max(0, Math.min((int) (this.relX / fWidth), bitmap.getWidth() - 1)), Math.max(0, Math.min((int) (this.relY / fWidth), this.bmp.getHeight() - 1))));
         this.pntPoint.setColor(contrastColor);
         this.pntPoint.setAlpha(150);
         canvas.drawCircle(0.0f, 0.0f, this.previewRad * 0.5f, this.pntPoint);

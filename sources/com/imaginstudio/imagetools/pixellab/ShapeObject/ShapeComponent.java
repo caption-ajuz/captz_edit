@@ -508,36 +508,149 @@ public class ShapeComponent extends AbstractComponent {
     }
 
     private void MakeTransparent(Bitmap bitmap) {
+        if (this.removeColorColors == null || this.removeColorColors.isEmpty()) {
+            return;
+        }
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
-        int[] iArr = new int[width * height];
+        int totalPixels = width * height;
+        int[] iArr = new int[totalPixels];
         bitmap.getPixels(iArr, 0, width, 0, 0, width, height);
-        for (int i = 0; i < height; i++) {
-            for (int i2 = 0; i2 < width; i2++) {
-                int i3 = (i * width) + i2;
-                int iArgb = iArr[i3];
-                Iterator<ColorTolerance> it = this.removeColorColors.iterator();
-                while (it.hasNext()) {
-                    ColorTolerance next = it.next();
-                    int iRed = Color.red(iArgb);
-                    int iGreen = Color.green(iArgb);
-                    int iBlue = Color.blue(iArgb);
-                    int iAlpha = Color.alpha(iArgb);
-                    int iRed2 = Color.red(next.c);
-                    int iGreen2 = Color.green(next.c);
-                    int iBlue2 = Color.blue(next.c);
-                    int i4 = next.t * next.t;
-                    Iterator<ColorTolerance> it2 = it;
-                    int iColorDist2 = colorDist2(iRed, iGreen, iBlue, iRed2, iGreen2, iBlue2);
-                    if (iColorDist2 <= i4) {
-                        float ratio = i4 > 0 ? iColorDist2 / (float) i4 : 0.0f;
-                        iArgb = Color.argb(Math.min((int) (ratio * 255.0f), iAlpha), iRed, iGreen, iBlue);
-                    }
-                    it = it2;
+
+        int count = this.removeColorColors.size();
+        float[] targetY = new float[count];
+        float[] targetCb = new float[count];
+        float[] targetCr = new float[count];
+        float[] thresholds = new float[count];
+        for (int k = 0; k < count; k++) {
+            ColorTolerance ct = this.removeColorColors.get(k);
+            float tr = Color.red(ct.c);
+            float tg = Color.green(ct.c);
+            float tb = Color.blue(ct.c);
+            targetY[k] = (0.299f * tr) + (0.587f * tg) + (0.114f * tb);
+            targetCb[k] = 128.0f - (0.168736f * tr) - (0.331264f * tg) + (0.5f * tb);
+            targetCr[k] = 128.0f + (0.5f * tr) - (0.418688f * tg) - (0.081312f * tb);
+            thresholds[k] = Math.max(0.0f, ct.t) * 0.25f;
+        }
+
+        int smoothLevel = Math.max(0, this.removeColorBlur);
+        float featherBand = smoothLevel > 0 ? smoothLevel * 3.0f : 0.0f;
+        boolean needSpatialFeather = smoothLevel > 0 && width > 1 && height > 1;
+        boolean[] keyed = needSpatialFeather ? new boolean[totalPixels] : null;
+        int[] postAlpha = needSpatialFeather ? new int[totalPixels] : null;
+
+        for (int i3 = 0; i3 < totalPixels; i3++) {
+            int pixel = iArr[i3];
+            int iAlpha = Color.alpha(pixel);
+            if (iAlpha == 0) {
+                if (needSpatialFeather) {
+                    postAlpha[i3] = 0;
                 }
-                iArr[i3] = iArgb;
+                continue;
+            }
+            int iRed = Color.red(pixel);
+            int iGreen = Color.green(pixel);
+            int iBlue = Color.blue(pixel);
+            float pY = (0.299f * iRed) + (0.587f * iGreen) + (0.114f * iBlue);
+            float pCb = 128.0f - (0.168736f * iRed) - (0.331264f * iGreen) + (0.5f * iBlue);
+            float pCr = 128.0f + (0.5f * iRed) - (0.418688f * iGreen) - (0.081312f * iBlue);
+
+            int minAlpha = iAlpha;
+            boolean isKeyed = false;
+            for (int k = 0; k < count; k++) {
+                float dY = pY - targetY[k];
+                float dCb = pCb - targetCb[k];
+                float dCr = pCr - targetCr[k];
+                float dist = (float) Math.sqrt((dY * dY) + (4.0f * dCb * dCb) + (4.0f * dCr * dCr));
+                float threshold = thresholds[k];
+                if (dist <= threshold) {
+                    minAlpha = 0;
+                    isKeyed = true;
+                    break;
+                } else if (featherBand > 0.0f && dist < threshold + featherBand) {
+                    float t = (dist - threshold) / featherBand;
+                    float smooth = t * t * (3.0f - (2.0f * t));
+                    int candidateAlpha = (int) (iAlpha * smooth);
+                    if (candidateAlpha < minAlpha) {
+                        minAlpha = candidateAlpha;
+                    }
+                }
+            }
+            if (minAlpha != iAlpha) {
+                iArr[i3] = Color.argb(minAlpha, iRed, iGreen, iBlue);
+            }
+            if (needSpatialFeather) {
+                keyed[i3] = isKeyed;
+                postAlpha[i3] = minAlpha;
             }
         }
+
+        if (needSpatialFeather) {
+            int radius = Math.max(1, Math.round(smoothLevel * getRenderScaleF() * 0.5f));
+            radius = Math.min(radius, Math.max(1, Math.min(width, height) / 8));
+            int winSize = (radius * 2) + 1;
+            int[] horizAlpha = new int[totalPixels];
+            int[] horizKeyed = new int[totalPixels];
+
+            for (int y = 0; y < height; y++) {
+                int rowOffset = y * width;
+                int sumA = 0;
+                int sumK = 0;
+                for (int dx = -radius; dx <= radius; dx++) {
+                    int sx = dx < 0 ? 0 : (dx >= width ? width - 1 : dx);
+                    sumA += postAlpha[rowOffset + sx];
+                    if (keyed[rowOffset + sx]) {
+                        sumK++;
+                    }
+                }
+                for (int x = 0; x < width; x++) {
+                    horizAlpha[rowOffset + x] = (sumA + (winSize / 2)) / winSize;
+                    horizKeyed[rowOffset + x] = sumK;
+                    int outX = x - radius;
+                    int inX = x + radius + 1;
+                    int outIdx = rowOffset + (outX < 0 ? 0 : outX);
+                    int inIdx = rowOffset + (inX >= width ? width - 1 : inX);
+                    sumA += postAlpha[inIdx] - postAlpha[outIdx];
+                    if (keyed[inIdx]) {
+                        sumK++;
+                    }
+                    if (keyed[outIdx]) {
+                        sumK--;
+                    }
+                }
+            }
+
+            for (int x = 0; x < width; x++) {
+                int sumA = 0;
+                int sumK = 0;
+                for (int dy = -radius; dy <= radius; dy++) {
+                    int sy = dy < 0 ? 0 : (dy >= height ? height - 1 : dy);
+                    int idx = (sy * width) + x;
+                    sumA += horizAlpha[idx];
+                    sumK += horizKeyed[idx];
+                }
+                for (int y = 0; y < height; y++) {
+                    int idx = (y * width) + x;
+                    if (sumK > 0 && !keyed[idx]) {
+                        int curAlpha = postAlpha[idx];
+                        if (curAlpha > 0) {
+                            int blurred = (sumA + (winSize / 2)) / winSize;
+                            if (blurred < curAlpha) {
+                                int p = iArr[idx];
+                                iArr[idx] = Color.argb(blurred, Color.red(p), Color.green(p), Color.blue(p));
+                            }
+                        }
+                    }
+                    int outY = y - radius;
+                    int inY = y + radius + 1;
+                    int outIdx = ((outY < 0 ? 0 : outY) * width) + x;
+                    int inIdx = ((inY >= height ? height - 1 : inY) * width) + x;
+                    sumA += horizAlpha[inIdx] - horizAlpha[outIdx];
+                    sumK += horizKeyed[inIdx] - horizKeyed[outIdx];
+                }
+            }
+        }
+
         bitmap.setPixels(iArr, 0, width, 0, 0, width, height);
     }
 
@@ -1075,6 +1188,9 @@ public class ShapeComponent extends AbstractComponent {
     }
 
     public Bitmap blurMask(Bitmap bitmap, int i) {
+        if (i <= 0) {
+            return bitmap;
+        }
         Bitmap bitmapCreateBitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
         Paint paint = new Paint(1);
         paint.setAntiAlias(true);
@@ -1083,6 +1199,7 @@ public class ShapeComponent extends AbstractComponent {
         canvas.setBitmap(bitmapCreateBitmap);
         paint.setMaskFilter(new BlurMaskFilter(i, BlurMaskFilter.Blur.NORMAL));
         canvas.drawBitmap(bitmap.extractAlpha(), 0.0f, 0.0f, paint);
+        paint.setMaskFilter(null);
         paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
         canvas.drawBitmap(bitmap, 0.0f, 0.0f, paint);
         return bitmapCreateBitmap;
@@ -1725,10 +1842,6 @@ public class ShapeComponent extends AbstractComponent {
                 }
                 if (this.removeColorEnabled) {
                     MakeTransparent(this.bitmap_cache);
-                    int i5 = this.removeColorBlur;
-                    if (i5 != 0) {
-                        this.bitmap_cache = blurMask(this.bitmap_cache, (int) (i5 * getRenderScaleF()));
-                    }
                 }
                 if (getStrokeEnabled()) {
                     this.bitmap_stroke = updateStroke(this.bitmap_cache, getRenderScaleF());

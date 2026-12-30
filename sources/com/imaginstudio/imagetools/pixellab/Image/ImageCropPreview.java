@@ -373,7 +373,7 @@ public class ImageCropPreview extends View {
             if (onCropPreviewAction != null) {
                 onCropPreviewAction.cropSizeChanged(this.right - this.left, this.bottom - this.top, (this.rotation / 90) % 2 != 0);
             }
-            float fMin = Math.min(this.bounds.width() / this.imgWidth, this.bounds.height() / this.imgHeight);
+            float fMin = Math.min(((float) this.bounds.width()) / ((float) this.imgWidth), ((float) this.bounds.height()) / ((float) this.imgHeight));
             this.imgArea = new RectF(0.0f, 0.0f, this.imgWidth * fMin, fMin * this.imgHeight);
             this.imgArea.offset(this.bounds.centerX() - this.imgArea.centerX(), this.bounds.centerY() - this.imgArea.centerY());
             this.cropArea = new RectF(((this.left * this.imgArea.width()) / 100.0f) + this.imgArea.left, ((this.top * this.imgArea.height()) / 100.0f) + this.imgArea.top, ((this.right * this.imgArea.width()) / 100.0f) + this.imgArea.left, ((this.bottom * this.imgArea.height()) / 100.0f) + this.imgArea.top);

@@ -213,7 +213,7 @@ public class ImageEraseView extends View {
 
     private void updateArea() {
         if (this.needUpdateArea) {
-            float fMin = Math.min(this.bounds.width() / this.image.getWidth(), this.bounds.height() / this.image.getHeight());
+            float fMin = Math.min(((float) this.bounds.width()) / ((float) this.image.getWidth()), ((float) this.bounds.height()) / ((float) this.image.getHeight()));
             this.imgArea = new RectF(0.0f, 0.0f, this.image.getWidth() * fMin, fMin * this.image.getHeight());
             this.imgArea.offset(this.bounds.exactCenterX() - this.imgArea.centerX(), this.bounds.centerY() - this.imgArea.centerY());
             OnMaskChange onMaskChange = this.listener;

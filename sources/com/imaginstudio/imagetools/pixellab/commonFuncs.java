@@ -518,7 +518,7 @@ public class commonFuncs {
     }
 
     public static float imgContainerScaleFactor(int i, int i2, int i3, int i4) {
-        return Math.max(1.0f, Math.min(i / i3, i2 / i4));
+        return Math.max(1.0f, Math.min(((float) i) / ((float) i3), ((float) i2) / ((float) i4)));
     }
 
     public static boolean inRange(float f, float f2, float f3, boolean z) {
