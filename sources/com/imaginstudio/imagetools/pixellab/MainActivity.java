@@ -38,6 +38,7 @@ import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.KeyEvent;
+import com.imaginstudio.imagetools.pixellab.segmentation.SelectSubjectController;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MotionEvent;
@@ -160,6 +161,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
     FrameLayout workingArea;
     public ZoomButton zoomButton;
     public ZoomWidget zoomWidget;
+    public SelectSubjectController selectSubjectController;
     public History history = new History(this);
     View toolsPanel = null;
     View topBar = null;
@@ -1571,6 +1573,10 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                 i7 = -60;
                 i8 = 13;
                 expandOptionFor(i, componentType, arrayList);
+            } else if (i == 94) {
+                if (this.selectSubjectController != null) {
+                    this.selectSubjectController.selectFromBackground();
+                }
             } else if (i == 39) {
                 this.usedImage.rotate90();
                 updateBackground(true);
@@ -1715,6 +1721,10 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                     this.textContain.moveCurrShapeToFront();
                 } else if (i == 45) {
                     this.textContain.moveCurrShapeToBack();
+                } else if (i == 93) {
+                    if (this.selectSubjectController != null) {
+                        this.selectSubjectController.selectFromCurrentShape();
+                    }
                 } else if (i == 81) {
                     new EraseBitmapDialog(this, this.textContain.getCurrentShape().getBmpPathMasks(), this.textContain.getCurrentShape().getCurrBitmap(), new EraseBitmapDialog.EraseBitmapInterface() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.24
                         @Override // com.imaginstudio.imagetools.pixellab.controls.widgets.EraseBitmapDialog.EraseBitmapInterface
@@ -2670,6 +2680,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         this.autoSaveHandler = new Handler();
         this.workingArea.addView(this.vignetteEffect, new FrameLayout.LayoutParams(-1, -1));
         this.workingArea.addView(this.gridPanel);
+        this.selectSubjectController = new SelectSubjectController(this, this.workingArea);
         FragmentManager supportFragmentManager = getSupportFragmentManager();
         FragmentTransaction fragmentTransactionBeginTransaction = supportFragmentManager.beginTransaction();
         this.fragmentTools = new ControlsHolder();
@@ -2746,6 +2757,9 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
     protected void onDestroy() {
         super.onDestroy();
         stopAutoSave();
+        if (this.selectSubjectController != null) {
+            this.selectSubjectController.destroy();
+        }
     }
 
     @Override // android.support.v7.app.AppCompatActivity, android.app.Activity, android.view.KeyEvent.Callback

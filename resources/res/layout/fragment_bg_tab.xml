@@ -43,6 +43,13 @@
                 custom:optionIcon="@drawable/controls_crop"
                 custom:optionText="@string/bg_crop"/>
             <com.imaginstudio.imagetools.pixellab.controls.widgets.option_ui
+                android:id="@+id/ui_bg_select_subject"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                custom:optionAction="94"
+                custom:optionIcon="@drawable/controls_select_subject"
+                custom:optionText="@string/select_subject"/>
+            <com.imaginstudio.imagetools.pixellab.controls.widgets.option_ui
                 android:id="@+id/ui_bg_image"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

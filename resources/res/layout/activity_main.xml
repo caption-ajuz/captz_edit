@@ -144,6 +144,7 @@
                             app:srcCompat="@drawable/reset_24"/>
                     </LinearLayout>
                 </LinearLayout>
+                <include layout="@layout/selection_overlay_controls"/>
             </FrameLayout>
             <LinearLayout
                 android:layout_gravity="bottom"

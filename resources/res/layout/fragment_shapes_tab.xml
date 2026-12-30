@@ -190,6 +190,13 @@
                     custom:optionIcon="@drawable/controls_stroke"
                     custom:optionText="@string/controls_stroke"/>
                 <com.imaginstudio.imagetools.pixellab.controls.widgets.option_ui
+                    android:id="@+id/ui_shape_select_subject"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    custom:optionAction="93"
+                    custom:optionIcon="@drawable/controls_select_subject"
+                    custom:optionText="@string/select_subject"/>
+                <com.imaginstudio.imagetools.pixellab.controls.widgets.option_ui
                     android:id="@+id/ui_shape_eraser"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

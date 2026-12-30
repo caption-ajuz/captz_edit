@@ -454,5 +454,12 @@
     <string name="yes">Yes</string>
     <string name="yesterday">Yesterday</string>
     <string name="youtube_tutorials">http://www.youtube.com/playlist?list=PLj6ns9dBMhBL3jmB27sNEd5nTpDkWoEET</string>
+    <string name="select_subject">select subject</string>
+    <string name="select_subject_processing">Selecting subject…</string>
+    <string name="select_subject_copy">Copy</string>
+    <string name="select_subject_cut">Cut</string>
+    <string name="select_subject_paste">Paste</string>
+    <string name="select_subject_feather">Feather: 0px</string>
+    <string name="select_subject_no_subject">No subject detected</string>
     <string name="z_rot">z rotation</string>
 </resources>

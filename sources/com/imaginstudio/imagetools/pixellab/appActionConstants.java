@@ -8,6 +8,7 @@ public class appActionConstants {
     public static final int ACTION_BG_CROP = 66;
     public static final int ACTION_BG_GALLERY = 31;
     public static final int ACTION_BG_IMAGE = 43;
+    public static final int ACTION_BG_SELECT_SUBJECT = 94;
     public static final int ACTION_BG_TRANSPARENT = 58;
     public static final int ACTION_BROWSE_QUOTES = 2;
     public static final int ACTION_CUSTOM_PROJECTS_BROWSE = 75;
@@ -52,6 +53,7 @@ public class appActionConstants {
     public static final int ACTION_SHAPE_REMOVE_COLOR = 52;
     public static final int ACTION_SHAPE_RESELECT = 22;
     public static final int ACTION_SHAPE_ROTATE = 25;
+    public static final int ACTION_SHAPE_SELECT_SUBJECT = 93;
     public static final int ACTION_SHAPE_SHADOW = 27;
     public static final int ACTION_SHAPE_SHAPES = -60;
     public static final int ACTION_SHAPE_SHAPES_EDIT = -89;

@@ -39,9 +39,16 @@ public class BgTab extends Fragment {
     public void toggleCropButton(boolean z) {
         option_ui option_uiVar;
         View view = this.v;
-        if (view == null || (option_uiVar = (option_ui) view.findViewById(R.id.ui_bg_crop)) == null) {
+        if (view == null) {
             return;
         }
-        option_uiVar.setClickEnabled(z);
+        option_uiVar = (option_ui) view.findViewById(R.id.ui_bg_crop);
+        if (option_uiVar != null) {
+            option_uiVar.setClickEnabled(z);
+        }
+        option_ui selectSubjectBtn = (option_ui) this.v.findViewById(R.id.ui_bg_select_subject);
+        if (selectSubjectBtn != null) {
+            selectSubjectBtn.setClickEnabled(z);
+        }
     }
 }
