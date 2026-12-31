@@ -64,6 +64,15 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
     Drawable lockDrawable;
     int padding;
     int paddingBg;
+    static final int[] GROUP_ACCENT_COLORS = {
+            Color.parseColor("#4db8f3"),
+            Color.parseColor("#5cb85c"),
+            Color.parseColor("#f0ad4e"),
+            Color.parseColor("#9b7ed9")
+    };
+    String groupIdState;
+    int groupBarWidth;
+    Paint pntGroupBar;
     Paint pntBg;
     Paint pntButtonsBg;
     Paint pntDrag;
@@ -142,6 +151,9 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
         this.dragCirclesRadii = 1.0f;
         this.touchMode = TouchMode.none;
         this.pntBg = new Paint(1);
+        this.pntGroupBar = new Paint(1);
+        this.groupIdState = null;
+        this.groupBarWidth = commonFuncs.dpToPxInt(4);
         this.pntButtonsBg = new Paint(1);
         this.pntDrag = new Paint(1);
         this.pntSelectedHighlight = new Paint(1);
@@ -234,6 +246,15 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
     }
 
     private void clickHide() {
+        textContainer textContain = MainActivity.helperClass.getTextContain();
+        String gid = this.type == History.ComponentType.text ? this.referencedText.getGroupId() : (this.type == History.ComponentType.shape ? this.referencedShape.getGroupId() : null);
+        if (textContain != null && gid != null) {
+            textContain.setGroupHidden(gid, !isObjectHidden());
+            if (getParent() instanceof LayersHolder) {
+                ((LayersHolder) getParent()).invalidateAllLayers();
+            }
+            return;
+        }
         if (this.type == History.ComponentType.text) {
             TextComponent textComponent = this.referencedText;
             textComponent.setHidden(!textComponent.isHidden());
@@ -245,6 +266,15 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
     }
 
     private void clickLock() {
+        textContainer textContain = MainActivity.helperClass.getTextContain();
+        String gid = this.type == History.ComponentType.text ? this.referencedText.getGroupId() : (this.type == History.ComponentType.shape ? this.referencedShape.getGroupId() : null);
+        if (textContain != null && gid != null) {
+            textContain.setGroupLocked(gid, !isObjectLocked());
+            if (getParent() instanceof LayersHolder) {
+                ((LayersHolder) getParent()).invalidateAllLayers();
+            }
+            return;
+        }
         if (this.type == History.ComponentType.text) {
             TextComponent textComponent = this.referencedText;
             textComponent.setLocked(!textComponent.isLocked());
@@ -461,6 +491,11 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
             drawDrawable(this.clipDrawable, canvas);
         }
         canvas.drawRect(this.bounds, this.pntBg);
+        if (this.groupIdState != null) {
+            int colorIdx = Math.abs(this.groupIdState.hashCode()) % GROUP_ACCENT_COLORS.length;
+            this.pntGroupBar.setColor(GROUP_ACCENT_COLORS[colorIdx]);
+            canvas.drawRect(this.bounds.left, this.bounds.top, this.bounds.left + this.groupBarWidth, this.bounds.bottom, this.pntGroupBar);
+        }
         drawDragArea(canvas);
         if (this.selectionMode) {
             float fWidth = this.selectButton.width() * 0.2f;
@@ -499,8 +534,9 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
         }
         drawSeparator(canvas);
         if (this.type == History.ComponentType.shape) {
-            if (this.referencedShape.getCurrBitmap() != null) {
-                drawShapeBmp(canvas, this.referencedShape.getCurrBitmap(), this.contentArea);
+            Bitmap previewBmp = this.referencedShape.getLayerPreviewBitmap();
+            if (previewBmp != null) {
+                drawShapeBmp(canvas, previewBmp, this.contentArea);
             }
         } else if (this.type == History.ComponentType.text) {
             initTextView();
@@ -579,6 +615,23 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
         if (this.clippedState != z) {
             this.clippedState = z;
             updateLayoutBounds(getWidth(), getHeight());
+            invalidate();
+        }
+    }
+
+    public void setClippedAndGroupState(boolean clipped, String groupId) {
+        boolean changed = false;
+        if (this.clippedState != clipped) {
+            this.clippedState = clipped;
+            updateLayoutBounds(getWidth(), getHeight());
+            changed = true;
+        }
+        String normGid = (groupId != null && !groupId.isEmpty()) ? groupId : null;
+        if ((this.groupIdState == null && normGid != null) || (this.groupIdState != null && !this.groupIdState.equals(normGid))) {
+            this.groupIdState = normGid;
+            changed = true;
+        }
+        if (changed) {
             invalidate();
         }
     }

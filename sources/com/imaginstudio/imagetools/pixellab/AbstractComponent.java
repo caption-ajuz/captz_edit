@@ -7,6 +7,7 @@ import android.view.View;
 public abstract class AbstractComponent extends View {
     static final int[] snapNear = {0, 90, 180, -180, -90};
     public boolean isClipped = false;
+    public String groupId = null;
     public boolean shadowOnlyForClip = false;
     public boolean suppressSelectionOverlay = false;
     public boolean suppressShadowForClip = false;
@@ -35,8 +36,16 @@ public abstract class AbstractComponent extends View {
     public void drawSelectionOverlay(android.graphics.Canvas canvas) {
     }
 
+    public String getGroupId() {
+        return this.groupId;
+    }
+
     public void getLocalRenderBounds(android.graphics.RectF rectF, boolean includeOuterShadow) {
         rectF.set(0.0f, 0.0f, getWidth(), getHeight());
+    }
+
+    public boolean hasOuterShadowForClip() {
+        return false;
     }
 
     public boolean isClipped() {
@@ -55,6 +64,10 @@ public abstract class AbstractComponent extends View {
                 ((View) getParent()).invalidate();
             }
         }
+    }
+
+    public void setGroupId(String str) {
+        this.groupId = (str != null && !str.isEmpty()) ? str : null;
     }
 
     public void setResizeListener(OnHandleResize onHandleResize) {

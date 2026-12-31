@@ -151,12 +151,14 @@
     <string name="controls_font">font</string>
     <string name="controls_from_camera">from camera</string>
     <string name="controls_from_gallery">from gallery</string>
+    <string name="controls_group">Group</string>
     <string name="controls_image">image</string>
     <string name="controls_import">import</string>
     <string name="controls_inner_shadow">inner shadow</string>
     <string name="controls_label_expand">expand by</string>
     <string name="controls_line_spacing">line spacing</string>
     <string name="controls_mask">mask</string>
+    <string name="controls_merge">Merge</string>
     <string name="controls_noise">noise</string>
     <string name="controls_opacity">opacity</string>
     <string name="controls_perspective">perspective</string>
@@ -180,6 +182,7 @@
     <string name="controls_to_back">to back</string>
     <string name="controls_to_front">to front</string>
     <string name="controls_transparent">transparent</string>
+    <string name="controls_ungroup">Ungroup</string>
     <string name="create_new">Create new</string>
     <string name="darken">darken</string>
     <string name="date_asc">Date ascending</string>

@@ -125,16 +125,20 @@ public class SelectSubjectController {
     public void selectFromCurrentShape() {
         if (this.isBusy) return;
         ShapeComponent shape = this.activity.textContain != null ? this.activity.textContain.getCurrentShape() : null;
-        if (shape == null || shape.getShapeType() != ShapeComponent.SHAPE_TYPE_GALLERY
-                || shape.getCurrBitmap() == null || shape.getCurrBitmap().isRecycled()) {
+        if (shape == null || shape.getShapeType() != ShapeComponent.SHAPE_TYPE_GALLERY) {
+            Toast.makeText(this.activity, R.string.select_subject_no_subject, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Bitmap visibleBitmap = shape.createSegmentationInputBitmap(1280);
+        if (visibleBitmap == null || visibleBitmap.isRecycled()) {
             Toast.makeText(this.activity, R.string.select_subject_no_subject, Toast.LENGTH_SHORT).show();
             return;
         }
         clearSelectionStateOnly();
         this.currentIsBackground = false;
         this.currentShapeRef = shape.reference;
-        this.currentSourceBitmap = shape.getCurrBitmap();
-        this.ownsSourceBitmap = false;
+        this.currentSourceBitmap = visibleBitmap;
+        this.ownsSourceBitmap = true;
         this.targetLeft = shape.getX();
         this.targetTop = shape.getY();
         this.targetWidth = shape.getWidth() > 0 ? shape.getWidth() : shape.getShapeWidth();
@@ -342,8 +346,7 @@ public class SelectSubjectController {
                                 ShapeComponent shape = SelectSubjectController.this.activity.textContain.getShapeByRef(shapeRef);
                                 if (shape != null) {
                                     SelectSubjectController.this.activity.saveCurrShapeState(shape);
-                                    shape.editSrc(ShapeComponent.SHAPE_TYPE_GALLERY,
-                                            new ImageSource(cutPath), false, 0f, 0f);
+                                    shape.replaceWithCutoutImage(new ImageSource(cutPath));
                                 }
                             }
 

@@ -158,7 +158,7 @@ public final class MaskRefiner {
                 int px = rowPixels[x];
                 int origA = (px >>> 24) & 0xFF;
                 int finalA = (origA * maskA) / 255;
-                rowPixels[x] = (finalA << 24) | (px & 0x00FFFFFF);
+                rowPixels[x] = finalA <= 0 ? 0 : ((finalA << 24) | (px & 0x00FFFFFF));
             }
             result.setPixels(rowPixels, 0, outW, 0, y, outW, 1);
         }
@@ -185,7 +185,7 @@ public final class MaskRefiner {
                 int px = rowPixels[x];
                 int origA = (px >>> 24) & 0xFF;
                 int keepA = (origA * (255 - maskA)) / 255;
-                rowPixels[x] = (keepA << 24) | (px & 0x00FFFFFF);
+                rowPixels[x] = keepA <= 0 ? 0 : ((keepA << 24) | (px & 0x00FFFFFF));
             }
             result.setPixels(rowPixels, 0, srcW, 0, y, srcW, 1);
         }

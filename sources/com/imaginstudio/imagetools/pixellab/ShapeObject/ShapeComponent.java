@@ -92,6 +92,7 @@ public class ShapeComponent extends AbstractComponent {
     private Bitmap bitmap_inner_shadow;
     private Bitmap bitmap_shadow;
     private Bitmap bitmap_stroke;
+    private Bitmap bitmap_thumbnail;
     private BmpPathMasks bmpMasks;
     RectF bmpRegion;
     RectF boundsToDraw;
@@ -307,6 +308,7 @@ public class ShapeComponent extends AbstractComponent {
         this.bitmap_emboss = null;
         this.bitmap_stroke = null;
         this.bitmap_3d_cache = null;
+        this.bitmap_thumbnail = null;
         this.EmbossEnabled = false;
         this.EmbossLightAngle = 90;
         this.EmbossIntensity = 80;
@@ -436,6 +438,7 @@ public class ShapeComponent extends AbstractComponent {
         this.bitmap_emboss = null;
         this.bitmap_stroke = null;
         this.bitmap_3d_cache = null;
+        this.bitmap_thumbnail = null;
         this.EmbossEnabled = false;
         this.EmbossLightAngle = 90;
         this.EmbossIntensity = 80;
@@ -628,18 +631,22 @@ public class ShapeComponent extends AbstractComponent {
                 }
             }
             if (minAlpha != iAlpha) {
-                int outR = iRed;
-                int outG = iGreen;
-                int outB = iBlue;
-                if (minAlpha > 0 && featherLowSatIdx >= 0 && iAlpha > 0) {
-                    float a = Math.max(0.08f, minAlpha / (float) iAlpha);
-                    float invA = 1.0f / a;
-                    float oneMinusA = 1.0f - a;
-                    outR = Math.max(0, Math.min(255, Math.round((iRed - (oneMinusA * targetR[featherLowSatIdx])) * invA)));
-                    outG = Math.max(0, Math.min(255, Math.round((iGreen - (oneMinusA * targetG[featherLowSatIdx])) * invA)));
-                    outB = Math.max(0, Math.min(255, Math.round((iBlue - (oneMinusA * targetB[featherLowSatIdx])) * invA)));
+                if (minAlpha <= 0) {
+                    iArr[i3] = 0;
+                } else {
+                    int outR = iRed;
+                    int outG = iGreen;
+                    int outB = iBlue;
+                    if (featherLowSatIdx >= 0 && iAlpha > 0) {
+                        float a = Math.max(0.08f, minAlpha / (float) iAlpha);
+                        float invA = 1.0f / a;
+                        float oneMinusA = 1.0f - a;
+                        outR = Math.max(0, Math.min(255, Math.round((iRed - (oneMinusA * targetR[featherLowSatIdx])) * invA)));
+                        outG = Math.max(0, Math.min(255, Math.round((iGreen - (oneMinusA * targetG[featherLowSatIdx])) * invA)));
+                        outB = Math.max(0, Math.min(255, Math.round((iBlue - (oneMinusA * targetB[featherLowSatIdx])) * invA)));
+                    }
+                    iArr[i3] = Color.argb(minAlpha, outR, outG, outB);
                 }
-                iArr[i3] = Color.argb(minAlpha, outR, outG, outB);
             }
             if (needKeyMap) {
                 if (isKeyed) {
@@ -1300,10 +1307,19 @@ public class ShapeComponent extends AbstractComponent {
                 if (onSelectEventListener_shape2 != null && !this.isSelected) {
                     onSelectEventListener_shape2.onEvent_SelectShape(this.assigned_id_shape);
                 }
+                if (this.dragID == 4 && this.groupId != null && !this.groupId.isEmpty() && (getParent() instanceof textContainer)) {
+                    ((textContainer) getParent()).beginGroupMove(this);
+                }
                 invalidate();
             } else if (actionMasked == 1) {
                 MainActivity.helperClass.motionActionUp();
-                if (getX() == this.oldPosX || getY() != this.oldPosY || this.oldWidth != this.width_f || this.oldHeight != this.height_f || this.oldAngle != this.angle) {
+                boolean groupHandledUndo = false;
+                if (this.dragID == 4 && this.groupId != null && !this.groupId.isEmpty()
+                        && (getX() != this.oldPosX || getY() != this.oldPosY)
+                        && (getParent() instanceof textContainer)) {
+                    groupHandledUndo = ((textContainer) getParent()).commitGroupMoveUndo(this, geometryToBundle(this.oldPosX, this.oldPosY, this.oldWidth, this.oldHeight, this.oldAngle));
+                }
+                if (!groupHandledUndo && (getX() == this.oldPosX || getY() != this.oldPosY || this.oldWidth != this.width_f || this.oldHeight != this.height_f || this.oldAngle != this.angle)) {
                     if (this.dragID == 5 || this.rotationListener == null) {
                         onSelectEventListener_shape = this.SelectListener;
                         if (onSelectEventListener_shape != null) {
@@ -1328,8 +1344,16 @@ public class ShapeComponent extends AbstractComponent {
                     this.dY = (rawY - this.previousY) / getZoomFactor();
                     this.previousX = rawX;
                     this.previousY = rawY;
+                    float prevX = getX();
+                    float prevY = getY();
                     setX(MainActivity.helperClass.snapPosX(getX() + this.dX, this.width_f * 0.5f, true));
                     setY(MainActivity.helperClass.snapPosY(getY() + this.dY, this.height_f * 0.5f, true));
+                    float deltaX = getX() - prevX;
+                    float deltaY = getY() - prevY;
+                    if (this.groupId != null && !this.groupId.isEmpty() && (getParent() instanceof textContainer)) {
+                        ((textContainer) getParent()).offsetGroupSiblings(this, deltaX, deltaY);
+                    }
+                    invalidateParent();
                 } else if (i == 5) {
                     float angleThreePoints = commonFuncs.getAngleThreePoints(this.rotator.x, this.rotator.y, this.width_f / 2.0f, this.height_f / 2.0f, relX, relY);
                     if (Math.abs(angleThreePoints) >= 1.0f) {
@@ -1423,6 +1447,8 @@ public class ShapeComponent extends AbstractComponent {
             this.hidden = !z && bundle.getBoolean(appStateConstants.OBJECT_HIDDEN);
             this.locked = !z && bundle.getBoolean(appStateConstants.OBJECT_LOCKED);
             this.isClipped = !z && bundle.getBoolean(appStateConstants.OBJECT_CLIPPED, false);
+            String gid = !z ? bundle.getString(appStateConstants.OBJECT_GROUP_ID) : null;
+            this.groupId = (gid != null && !gid.isEmpty()) ? gid : null;
             setShadow(bundle.getBoolean(appStateConstants.SHAPE_SHADOW_ENABLED), Float.valueOf(bundle.getString(appStateConstants.SHAPE_SHADOW_RADIUS)).floatValue(), bundle.getInt(appStateConstants.SHAPE_SHADOW_DX), bundle.getInt(appStateConstants.SHAPE_SHADOW_DY), bundle.getInt(appStateConstants.SHAPE_SHADOW_COLOR));
             setInnerShadow(bundle.getBoolean(appStateConstants.SHAPE_INNER_ENABLED), bundle.getInt(appStateConstants.SHAPE_INNER_RADIUS), bundle.getInt(appStateConstants.SHAPE_INNER_DX), bundle.getInt(appStateConstants.SHAPE_INNER_DY), bundle.getInt(appStateConstants.SHAPE_INNER_COLOR));
             setEmboss(bundle.getBoolean(appStateConstants.SHAPE_EMBOSS_ENABLED, isEmbossEnabled()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_LIGHT_ANGLE, getEmbossLightAngle()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_INTENSITY, getEmbossIntensity()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_AMBIENT, getEmbossAmbient()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_HARDNESS, getEmbossHardness()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_BEVEL, getEmbossBevel()));
@@ -1648,6 +1674,154 @@ public class ShapeComponent extends AbstractComponent {
 
     public Bitmap getCurrBitmap() {
         return this.currBitmap;
+    }
+
+    public Bitmap getLayerPreviewBitmap() {
+        if (validImage(this.bitmap_thumbnail)) {
+            return this.bitmap_thumbnail;
+        }
+        if (!this.renderMode && validImage(this.bitmap_cache)) {
+            return this.bitmap_cache;
+        }
+        return validImage(this.currBitmap) ? this.currBitmap : null;
+    }
+
+    private void updateThumbnailFromCache() {
+        Bitmap src = getBitmapToDraw();
+        if (!validImage(src)) {
+            return;
+        }
+        int maxThumb = 128;
+        int w = src.getWidth();
+        int h = src.getHeight();
+        float scale = Math.min(1.0f, maxThumb / (float) Math.max(1, Math.max(w, h)));
+        int tw = Math.max(1, Math.round(w * scale));
+        int th = Math.max(1, Math.round(h * scale));
+        Bitmap thumb = Bitmap.createBitmap(tw, th, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(thumb);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        p.setFilterBitmap(true);
+        c.drawBitmap(src, new Rect(0, 0, w, h), new Rect(0, 0, tw, th), p);
+        Bitmap oldThumb = this.bitmap_thumbnail;
+        this.bitmap_thumbnail = thumb;
+        if (oldThumb != null && oldThumb != thumb) {
+            recycleQuietly(oldThumb);
+        }
+        if (this.layersListener != null) {
+            this.layersListener.imageChanged(false);
+        }
+    }
+
+    /**
+     * Builds a fresh, RAM-capped ARGB_8888 bitmap representing the visible post-eraser,
+     * post-color-key, post-crop/flip/rotation layer for offline Select Subject segmentation.
+     */
+    public Bitmap createSegmentationInputBitmap(int maxDim) {
+        if (!validImage(this.currBitmap)) {
+            loadResources();
+        }
+        if (!validImage(this.currBitmap)) {
+            return null;
+        }
+        if (!this.renderMode && !this.need_redraw && validImage(this.bitmap_cache)) {
+            int cw = this.bitmap_cache.getWidth();
+            int ch = this.bitmap_cache.getHeight();
+            float scale = Math.min(1.0f, maxDim / (float) Math.max(1, Math.max(cw, ch)));
+            int outW = Math.max(1, Math.round(cw * scale));
+            int outH = Math.max(1, Math.round(ch * scale));
+            Bitmap copy = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(copy);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+            p.setFilterBitmap(true);
+            c.drawBitmap(this.bitmap_cache, new Rect(0, 0, cw, ch), new Rect(0, 0, outW, outH), p);
+            return copy;
+        }
+
+        float maxDisplay = Math.max(1.0f, Math.max(this.width_f, this.height_f));
+        float srcRegionW = Math.max(1.0f, this.currBitmap.getWidth() * (this.bitmapPortion.width() / 100.0f));
+        float srcRegionH = Math.max(1.0f, this.currBitmap.getHeight() * (this.bitmapPortion.height() / 100.0f));
+        float desiredMax = Math.min(Math.max(maxDisplay, Math.max(srcRegionW, srcRegionH)), maxDim);
+        float scale = Math.max(0.1f, desiredMax / maxDisplay);
+        int outW = Math.max(1, Math.round(this.width_f * scale));
+        int outH = Math.max(1, Math.round(this.height_f * scale));
+        float sx = outW / Math.max(1.0f, this.width_f);
+        float sy = outH / Math.max(1.0f, this.height_f);
+
+        Bitmap result = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(result);
+        canvas.scale(sx, sy);
+
+        RectF boundsRect = new RectF(0.0f, 0.0f, this.width_f, this.height_f);
+        RectF portion = this.bitmapPortion;
+        RectF region = rotateRect(boundsRect, this.bitmapInRotation);
+        Rect absRegion = absolutePortion(portion, this.currBitmap.getWidth(), this.currBitmap.getHeight());
+
+        Paint drawPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+        drawPaint.setFilterBitmap(true);
+        drawPaint.setColorFilter(this.currColorFilter);
+
+        canvas.save();
+        canvas.scale(this.flipHor ? -1.0f : 1.0f, this.flipVer ? -1.0f : 1.0f, boundsRect.centerX(), boundsRect.centerY());
+        canvas.rotate(this.bitmapInRotation, boundsRect.centerX(), boundsRect.centerY());
+        canvas.drawBitmap(this.currBitmap, absRegion, region, drawPaint);
+
+        Paint clearPaint = new Paint(1);
+        clearPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
+        if (this.circularCrop) {
+            canvas.drawPath(getOvalPath(region), clearPaint);
+        }
+        if (this.bmpMasks != null) {
+            canvas.save();
+            canvas.translate(region.left, region.top);
+            canvas.scale(100.0f / portion.width(), 100.0f / portion.height());
+            canvas.translate((portion.left / 100.0f) * (-1.0f) * region.width(), (portion.top / 100.0f) * (-1.0f) * region.height());
+            Paint maskPaint = new Paint(1);
+            maskPaint.setStyle(Paint.Style.STROKE);
+            ImageEraseView.drawMasks(canvas, maskPaint, this.bmpMasks, region, null);
+            canvas.restore();
+        }
+        canvas.restore();
+
+        if (this.bezierMaskEnabled) {
+            if (this.bezierMaskPath == null) {
+                recreateBezierMaskPath();
+            }
+            if (this.bezierMaskPath != null && commonFuncs.isValidRect(this.bezierMaskRect)) {
+                canvas.save();
+                canvas.scale(this.width_f / this.bezierMaskRect.width(), this.height_f / this.bezierMaskRect.height());
+                canvas.translate(-this.bezierMaskRect.left, -this.bezierMaskRect.top);
+                if (this.bezierMaskIn) {
+                    Iterator<Path> it = this.bezierMaskPath.iterator();
+                    while (it.hasNext()) {
+                        canvas.drawPath(it.next(), clearPaint);
+                    }
+                } else {
+                    canvas.drawPath(commonFuncs.invertPath(this.bezierMaskPath, this.bezierMaskRect.left, this.bezierMaskRect.top, this.bezierMaskRect.right, this.bezierMaskRect.bottom), clearPaint);
+                }
+                canvas.restore();
+            }
+        }
+
+        if (this.removeColorEnabled) {
+            MakeTransparent(result);
+        }
+        return result;
+    }
+
+    public void replaceWithCutoutImage(ImageSource imageSource) {
+        this.shapeType = SHAPE_TYPE_GALLERY;
+        this.imgSource = imageSource;
+        this.bitmapPortion = new RectF(0.0f, 0.0f, 100.0f, 100.0f);
+        this.bitmapInRotation = 0;
+        this.flipHor = false;
+        this.flipVer = false;
+        this.circularCrop = false;
+        this.bezierMaskEnabled = false;
+        this.bezierMaskPath = null;
+        this.bmpMasks = null;
+        this.removeColorEnabled = false;
+        this.currBitmap = null;
+        fullRedraw();
     }
 
     int[] getCurrBitmapDimensions() {
@@ -1936,6 +2110,11 @@ public class ShapeComponent extends AbstractComponent {
 
     public boolean isHidden() {
         return this.hidden;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean hasOuterShadowForClip() {
+        return this.shadow_enabled.booleanValue() && this.dragID != 0 && this.dragID != 3 && this.dragID != 2;
     }
 
     @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
@@ -2281,6 +2460,9 @@ public class ShapeComponent extends AbstractComponent {
                     }
                 }
                 this.need_redraw = false;
+                if (!this.renderMode) {
+                    updateThumbnailFromCache();
+                }
             }
             if (!this.hidden && validImage(this.bitmap_cache)) {
                 this.paint.setFilterBitmap(true);
@@ -2442,7 +2624,11 @@ public class ShapeComponent extends AbstractComponent {
 
     @Override // android.view.View
     protected void onMeasure(int i, int i2) {
-        setMeasuredDimension((int) Math.max(this.min_width, this.width_f), (int) Math.max(this.min_height, this.height_f));
+        int measuredW = (int) Math.max(this.min_width, this.width_f);
+        int measuredH = (int) Math.max(this.min_height, this.height_f);
+        setMeasuredDimension(measuredW, measuredH);
+        setPivotX(measuredW * 0.5f);
+        setPivotY(measuredH * 0.5f);
     }
 
     @Override // android.view.View
@@ -2541,6 +2727,9 @@ public class ShapeComponent extends AbstractComponent {
         bundle.putBoolean(appStateConstants.OBJECT_HIDDEN, this.hidden && !this.tmpHidden);
         bundle.putBoolean(appStateConstants.OBJECT_LOCKED, this.locked);
         bundle.putBoolean(appStateConstants.OBJECT_CLIPPED, this.isClipped);
+        if (this.groupId != null && !this.groupId.isEmpty()) {
+            bundle.putString(appStateConstants.OBJECT_GROUP_ID, this.groupId);
+        }
         bundle.putBoolean(appStateConstants.SHAPE_IMAGE_SRC_V2, true);
         bundle.putBundle(appStateConstants.SHAPE_IMAGE_SRC, this.imgSource.toBundle());
         bundle.putBundle(appStateConstants.SHAPE_IMAGE_CROP_INFO, CropInfo.makeBundle(getBitmapPortion(false), getBitmapInRotation(), isBitmapCircularCrop(), this.flipHor, this.flipVer));

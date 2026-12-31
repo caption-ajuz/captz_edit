@@ -1606,12 +1606,13 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             return;
         }
         if (componentType == History.ComponentType.multiple) {
+            ArrayList<String> effectiveRefs = this.textContain.expandWithGroupMembers(arrayList);
             if (i == 71) {
-                this.textContain.hideLockObjects(arrayList, false);
+                this.textContain.hideLockObjects(effectiveRefs, false);
             } else if (i == 72) {
-                this.textContain.hideLockObjects(arrayList, true);
+                this.textContain.hideLockObjects(effectiveRefs, true);
             } else {
-                expandOptionFor(i, componentType, arrayList);
+                expandOptionFor(i, componentType, effectiveRefs);
             }
             findViewById(R.id.layers_layout_selection).performClick();
             return;
@@ -2242,7 +2243,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             if (this.layersHolder.isSelectionMode()) {
                 findViewById(R.id.layers_layout_delete).setVisibility(0);
                 findViewById(R.id.layers_layout_edit).setVisibility(0);
-                findViewById(R.id.layers_layout_merge).setVisibility(0);
+                findViewById(R.id.layers_layout_merge).setVisibility(8);
                 ((ImageButton) findViewById(R.id.layers_layout_selection)).setImageResource(R.drawable.layers_select_done);
                 return;
             }
@@ -2263,30 +2264,136 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                 this.history.endGrouping();
                 break;
             case R.id.layers_layout_edit /* 2131231013 */:
+                updateQuickMultipleMenu(selectedReferences);
                 int[] iArr = {0, 0};
                 view.getLocationInWindow(iArr);
                 PopupWindow popupWindow = this.quickMultipleMenu;
                 popupWindow.showAtLocation(view, 0, iArr[0], iArr[1] - getHeightFromMenu(popupWindow));
                 break;
             case R.id.layers_layout_merge /* 2131231015 */:
-                if (selectedReferences.size() <= 1) {
-                    msg(getString(R.string.merge_one_object));
-                } else {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(this);
-                    builder.setTitle(getString(R.string.confirm_operation));
-                    builder.setMessage(getString(R.string.merge_layers));
-                    builder.setNegativeButton(android.R.string.cancel, (DialogInterface.OnClickListener) null);
-                    builder.setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.78
-                        @Override // android.content.DialogInterface.OnClickListener
-                        public void onClick(DialogInterface dialogInterface, int i) {
-                            MainActivity.this.history.startGrouping();
-                            MainActivity.this.textContain.mergeObjects(selectedReferences);
-                            MainActivity.this.history.endGrouping();
-                        }
-                    });
-                    builder.show();
-                }
+                promptMergeSelected(selectedReferences);
                 break;
+        }
+    }
+
+    void promptMergeSelected(final ArrayList<String> selectedReferences) {
+        if (selectedReferences == null || selectedReferences.size() <= 1) {
+            msg(getString(R.string.merge_one_object));
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle(getString(R.string.confirm_operation));
+        builder.setMessage(getString(R.string.merge_layers));
+        builder.setNegativeButton(android.R.string.cancel, (DialogInterface.OnClickListener) null);
+        builder.setPositiveButton(android.R.string.yes, new DialogInterface.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.78
+            @Override // android.content.DialogInterface.OnClickListener
+            public void onClick(DialogInterface dialogInterface, int i) {
+                MainActivity.this.history.startGrouping();
+                MainActivity.this.textContain.mergeObjects(selectedReferences);
+                MainActivity.this.history.endGrouping();
+                if (MainActivity.this.layersHolder != null && MainActivity.this.layersHolder.isSelectionMode()) {
+                    MainActivity.this.findViewById(R.id.layers_layout_selection).performClick();
+                }
+            }
+        });
+        builder.show();
+    }
+
+    void wireQuickMultipleMenu(final PopupWindow popupWindow) {
+        if (popupWindow == null || popupWindow.getContentView() == null) {
+            return;
+        }
+        View content = popupWindow.getContentView();
+        int tint = Color.parseColor("#6f6f6f");
+        ImageView groupIcon = (ImageView) content.findViewById(R.id.multi_group_icon);
+        ImageView ungroupIcon = (ImageView) content.findViewById(R.id.multi_ungroup_icon);
+        ImageView mergeIcon = (ImageView) content.findViewById(R.id.multi_merge_icon);
+        if (groupIcon != null) {
+            groupIcon.setColorFilter(tint, PorterDuff.Mode.SRC_ATOP);
+        }
+        if (ungroupIcon != null) {
+            ungroupIcon.setColorFilter(tint, PorterDuff.Mode.SRC_ATOP);
+        }
+        if (mergeIcon != null) {
+            mergeIcon.setColorFilter(tint, PorterDuff.Mode.SRC_ATOP);
+        }
+
+        View groupRow = content.findViewById(R.id.multi_group_row);
+        if (groupRow != null) {
+            groupRow.setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.MultiGroupListener
+                @Override // android.view.View.OnClickListener
+                public void onClick(View view) {
+                    if (popupWindow.isShowing()) {
+                        popupWindow.dismiss();
+                    }
+                    ArrayList<String> refs = MainActivity.this.layersHolder.getSelectedReferences();
+                    if (refs.size() >= 2) {
+                        MainActivity.this.textContain.groupObjects(refs);
+                        MainActivity.this.findViewById(R.id.layers_layout_selection).performClick();
+                    } else {
+                        MainActivity.this.msg(MainActivity.this.getString(R.string.no_selection));
+                    }
+                }
+            });
+        }
+
+        View ungroupRow = content.findViewById(R.id.multi_ungroup_row);
+        if (ungroupRow != null) {
+            ungroupRow.setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.MultiUngroupListener
+                @Override // android.view.View.OnClickListener
+                public void onClick(View view) {
+                    if (popupWindow.isShowing()) {
+                        popupWindow.dismiss();
+                    }
+                    ArrayList<String> refs = MainActivity.this.layersHolder.getSelectedReferences();
+                    if (!refs.isEmpty()) {
+                        MainActivity.this.textContain.ungroupObjects(refs);
+                        MainActivity.this.findViewById(R.id.layers_layout_selection).performClick();
+                    }
+                }
+            });
+        }
+
+        View mergeRow = content.findViewById(R.id.multi_merge_row);
+        if (mergeRow != null) {
+            mergeRow.setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.MultiMergeListener
+                @Override // android.view.View.OnClickListener
+                public void onClick(View view) {
+                    if (popupWindow.isShowing()) {
+                        popupWindow.dismiss();
+                    }
+                    ArrayList<String> refs = MainActivity.this.layersHolder.getSelectedReferences();
+                    MainActivity.this.promptMergeSelected(refs);
+                }
+            });
+        }
+    }
+
+    void updateQuickMultipleMenu(ArrayList<String> selectedReferences) {
+        if (this.quickMultipleMenu == null || this.quickMultipleMenu.getContentView() == null) {
+            return;
+        }
+        View content = this.quickMultipleMenu.getContentView();
+        boolean canGroup = this.textContain != null && this.textContain.canGroupSelection(selectedReferences);
+        boolean canUngroup = this.textContain != null && this.textContain.hasGroupedInSelection(selectedReferences);
+        boolean canMerge = selectedReferences != null && selectedReferences.size() >= 2;
+
+        View divider = content.findViewById(R.id.multi_actions_divider);
+        View groupRow = content.findViewById(R.id.multi_group_row);
+        View ungroupRow = content.findViewById(R.id.multi_ungroup_row);
+        View mergeRow = content.findViewById(R.id.multi_merge_row);
+
+        if (groupRow != null) {
+            groupRow.setVisibility(canGroup ? View.VISIBLE : View.GONE);
+        }
+        if (ungroupRow != null) {
+            ungroupRow.setVisibility(canUngroup ? View.VISIBLE : View.GONE);
+        }
+        if (mergeRow != null) {
+            mergeRow.setVisibility(canMerge ? View.VISIBLE : View.GONE);
+        }
+        if (divider != null) {
+            divider.setVisibility((canGroup || canUngroup || canMerge) ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -2411,6 +2518,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         this.quickMultipleMenu.setHeight(-2);
         this.quickMultipleMenu.setBackgroundDrawable(ContextCompat.getDrawable(getApplicationContext(), R.drawable.quick_edit_bg));
         this.quickMultipleMenu.setFocusable(true);
+        wireQuickMultipleMenu(this.quickMultipleMenu);
         ViewGroup viewGroup4 = (ViewGroup) getLayoutInflater().inflate(R.layout.text_style_popup, (ViewGroup) null);
         addClickListenersTo(viewGroup4, History.ComponentType.text);
         this.textStylesMenu = new PopupWindow(this);

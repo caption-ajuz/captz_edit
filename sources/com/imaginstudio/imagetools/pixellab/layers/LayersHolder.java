@@ -98,6 +98,14 @@ public class LayersHolder extends FrameLayout implements LayerObject.OnLayerActi
         return arrayList;
     }
 
+    public void invalidateAllLayers() {
+        for (int i = 0; i < getChildCount(); i++) {
+            if (getChildAt(i) instanceof LayerObject) {
+                getChildAt(i).invalidate();
+            }
+        }
+    }
+
     public boolean isSelectionMode() {
         return this.selectionMode;
     }
@@ -172,7 +180,8 @@ public class LayersHolder extends FrameLayout implements LayerObject.OnLayerActi
                 if (comp != null) {
                     int layoutIdx = textContain.indexOfChild(comp);
                     boolean clipped = layoutIdx > 0 && textContainer.ClippingRelationshipEngine.isClippedView(comp);
-                    layerObject.setClippedState(clipped);
+                    String groupId = textContainer.ClippingRelationshipEngine.getGroupId(comp);
+                    layerObject.setClippedAndGroupState(clipped, groupId);
                     int displayRow = (totalCount - 1) - layoutIdx;
                     if (displayRow >= 0) {
                         int i2 = height;

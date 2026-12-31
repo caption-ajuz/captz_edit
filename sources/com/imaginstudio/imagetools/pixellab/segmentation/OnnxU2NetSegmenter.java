@@ -178,11 +178,21 @@ public class OnnxU2NetSegmenter implements SubjectSegmenter {
 
         int planeSize = INPUT_SIZE * INPUT_SIZE;
         FloatBuffer floatBuffer = FloatBuffer.allocate(3 * planeSize);
+        int[] inputAlpha = new int[planeSize];
         for (int i = 0; i < planeSize; i++) {
             int px = pixels[i];
-            float r = (((px >> 16) & 0xFF) / 255.0f - MEAN_R) / STD_R;
-            float g = (((px >> 8) & 0xFF) / 255.0f - MEAN_G) / STD_G;
-            float b = ((px & 0xFF) / 255.0f - MEAN_B) / STD_B;
+            int a = (px >>> 24) & 0xFF;
+            inputAlpha[i] = a;
+            // Composite transparent/erased regions onto a neutral backdrop so U2-Net
+            // ignores erased areas instead of seeing stark black cutouts.
+            float af = a / 255.0f;
+            float invAf = 1.0f - af;
+            float r255 = (((px >> 16) & 0xFF) * af) + (224.0f * invAf);
+            float g255 = (((px >> 8) & 0xFF) * af) + (224.0f * invAf);
+            float b255 = ((px & 0xFF) * af) + (224.0f * invAf);
+            float r = (r255 / 255.0f - MEAN_R) / STD_R;
+            float g = (g255 / 255.0f - MEAN_G) / STD_G;
+            float b = (b255 / 255.0f - MEAN_B) / STD_B;
             floatBuffer.put(i, r);
             floatBuffer.put(planeSize + i, g);
             floatBuffer.put(2 * planeSize + i, b);
@@ -219,10 +229,16 @@ public class OnnxU2NetSegmenter implements SubjectSegmenter {
                     float[] row = map[y];
                     int rowOffset = y * INPUT_SIZE;
                     for (int x = 0; x < INPUT_SIZE; x++) {
+                        int idx = rowOffset + x;
+                        int a = inputAlpha[idx];
+                        if (a < 16) {
+                            saliency[idx] = 0.0f;
+                            continue;
+                        }
                         float norm = (row[x] - min) / range;
                         if (norm < 0.0f) norm = 0.0f;
                         else if (norm > 1.0f) norm = 1.0f;
-                        saliency[rowOffset + x] = norm;
+                        saliency[idx] = norm * (a / 255.0f);
                     }
                 }
             } finally {

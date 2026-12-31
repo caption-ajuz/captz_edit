@@ -132,6 +132,7 @@ public class UndoOperation {
                 undo(mainActivity);
             } else if (mainActivity.textContain != null) {
                 com.imaginstudio.imagetools.pixellab.textContainer.ClippingRelationshipEngine.enforceInvariants(mainActivity.textContain);
+                com.imaginstudio.imagetools.pixellab.textContainer.ClippingRelationshipEngine.enforceGroupInvariants(mainActivity.textContain);
                 mainActivity.textContain.notifyLayersOrderChanged();
                 mainActivity.textContain.invalidate();
             }

@@ -867,13 +867,22 @@ public class TextComponent extends AbstractComponent {
                 if (onSelectEventListener2 != null && !this.isSelected) {
                     onSelectEventListener2.onEvent_SelectText(this.assigned_id);
                 }
+                if (this.dragID == this.DRAG_ID_WHOLE && this.groupId != null && !this.groupId.isEmpty() && (getParent() instanceof textContainer)) {
+                    ((textContainer) getParent()).beginGroupMove(this);
+                }
                 invalidate();
             } else if (action == 1) {
                 if (Math.abs(this.downX - rawX) <= this.clickTolerance && Math.abs(this.downY - rawY) <= this.clickTolerance) {
                     clicked();
                 }
                 MainActivity.helperClass.motionActionUp();
-                if (getX() == this.oldPosX || getY() != this.oldPosY || ((float) this.textDraw.userMaxWidth) != this.oldMaxW || this.angle != this.oldAngle || getTextSize() != this.oldTextSize) {
+                boolean groupHandledUndo = false;
+                if (this.dragID == this.DRAG_ID_WHOLE && this.groupId != null && !this.groupId.isEmpty()
+                        && (getX() != this.oldPosX || getY() != this.oldPosY)
+                        && (getParent() instanceof textContainer)) {
+                    groupHandledUndo = ((textContainer) getParent()).commitGroupMoveUndo(this, geometryToBundle(this.oldPosX, this.oldPosY, this.oldMaxW, this.oldTextSize, this.oldAngle));
+                }
+                if (!groupHandledUndo && (getX() == this.oldPosX || getY() != this.oldPosY || ((float) this.textDraw.userMaxWidth) != this.oldMaxW || this.angle != this.oldAngle || getTextSize() != this.oldTextSize)) {
                     if (this.dragID != this.DRAG_ID_ROTATE && this.rotationListener != null) {
                         this.rotationListener.rotated(this.angle);
                     } else if (this.dragID == this.DRAG_ID_RESIZER || this.resizeListener == null) {
@@ -892,8 +901,16 @@ public class TextComponent extends AbstractComponent {
                 if (i == this.DRAG_ID_WHOLE) {
                     this.dX = (rawX - this.previousX) / getZoomFactor();
                     this.dY = (rawY - this.previousY) / getZoomFactor();
+                    float prevX = getX();
+                    float prevY = getY();
                     setX(MainActivity.helperClass.snapPosX(getX() + this.dX, this.textWidth * 0.5f, true));
                     setY(MainActivity.helperClass.snapPosY(getY() + this.dY, this.textHeight * 0.5f, true));
+                    float deltaX = getX() - prevX;
+                    float deltaY = getY() - prevY;
+                    if (this.groupId != null && !this.groupId.isEmpty() && (getParent() instanceof textContainer)) {
+                        ((textContainer) getParent()).offsetGroupSiblings(this, deltaX, deltaY);
+                    }
+                    invalidateParent();
                     this.previousX = rawX;
                     this.previousY = rawY;
                 } else if (i == this.DRAG_ID_ROTATE) {
@@ -1030,6 +1047,10 @@ public class TextComponent extends AbstractComponent {
                 this.hidden = bundle.getBoolean(appStateConstants.OBJECT_HIDDEN);
                 this.locked = bundle.getBoolean(appStateConstants.OBJECT_LOCKED);
                 this.isClipped = bundle.getBoolean(appStateConstants.OBJECT_CLIPPED, false);
+                String gid = bundle.getString(appStateConstants.OBJECT_GROUP_ID);
+                this.groupId = (gid != null && !gid.isEmpty()) ? gid : null;
+            } else if (z && !z2) {
+                this.groupId = null;
             }
             set3dEnabled(bundle.getBoolean(appStateConstants.TEXT_THREE_D_ENABLED, isThreeDEnabled()));
             if (isThreeDEnabled()) {
@@ -1685,6 +1706,11 @@ public class TextComponent extends AbstractComponent {
     }
 
     @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean hasOuterShadowForClip() {
+        return this.outer_shadow_enabled.booleanValue() || this.shadow_3d_enabled;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
     public boolean isLayerHidden() {
         return this.hidden;
     }
@@ -2268,6 +2294,9 @@ public class TextComponent extends AbstractComponent {
         bundle.putBoolean(appStateConstants.OBJECT_HIDDEN, this.hidden);
         bundle.putBoolean(appStateConstants.OBJECT_LOCKED, this.locked);
         bundle.putBoolean(appStateConstants.OBJECT_CLIPPED, this.isClipped);
+        if (this.groupId != null && !this.groupId.isEmpty()) {
+            bundle.putString(appStateConstants.OBJECT_GROUP_ID, this.groupId);
+        }
         bundle.putString(appStateConstants.TEXT_TEXT_STRING, returnText());
         bundle.putBundle(appStateConstants.TEXT_TEXT_FONT, fontIntervalsToBundle(this.textDraw.fontsIds));
         bundle.putBundle(appStateConstants.TEXT_BOLD, styleIntervalsToBundle(this.textDraw.boldIds));

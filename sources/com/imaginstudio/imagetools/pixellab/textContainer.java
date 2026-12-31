@@ -48,6 +48,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     private final RectF tmpIntersect = new RectF();
     private final Rect tmpCanvasClip = new Rect();
     private final RectF tmpLocalBounds = new RectF();
+    private final HashMap<AbstractComponent, Bundle> groupMovePreBundles = new HashMap<>();
     static SecureRandom rnd = new SecureRandom();
     static final int abLength = 62;
 
@@ -62,6 +63,14 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
 
         public static boolean isHiddenView(View view) {
             return (view instanceof AbstractComponent) && ((AbstractComponent) view).isLayerHidden();
+        }
+
+        public static String getGroupId(View view) {
+            if (view instanceof AbstractComponent) {
+                String gid = ((AbstractComponent) view).groupId;
+                return (gid != null && !gid.isEmpty()) ? gid : null;
+            }
+            return null;
         }
 
         public static boolean hasAnyClipping(textContainer container) {
@@ -158,6 +167,34 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
             }
         }
 
+        /**
+         * Ensures no phantom 1-member groups exist after deletions or undo.
+         */
+        public static void enforceGroupInvariants(textContainer container) {
+            if (container == null || container.getChildCount() == 0) {
+                return;
+            }
+            HashMap<String, Integer> counts = new HashMap<>();
+            int count = container.getChildCount();
+            for (int i = 0; i < count; i++) {
+                String gid = getGroupId(container.getChildAt(i));
+                if (gid != null) {
+                    Integer cur = counts.get(gid);
+                    counts.put(gid, cur == null ? 1 : cur + 1);
+                }
+            }
+            for (int i = 0; i < count; i++) {
+                View child = container.getChildAt(i);
+                String gid = getGroupId(child);
+                if (gid != null) {
+                    Integer c = counts.get(gid);
+                    if (c == null || c < 2) {
+                        ((AbstractComponent) child).groupId = null;
+                    }
+                }
+            }
+        }
+
         public static ArrayList<AbstractComponent> collectDirectClippedChildren(textContainer container, int baseIdx) {
             ArrayList<AbstractComponent> list = new ArrayList<>();
             if (container == null || baseIdx < 0 || baseIdx >= container.getChildCount()) {
@@ -178,31 +215,56 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         }
 
         private static int snapOutsideGroup(ArrayList<View> list, int pos, boolean movingUp) {
-            if (pos <= 0 || pos >= list.size() || !isClippedView(list.get(pos))) {
+            if (pos <= 0 || pos >= list.size()) {
                 return pos;
             }
-            int gStart = pos;
-            while (gStart > 0 && isClippedView(list.get(gStart))) {
-                gStart--;
+            if (isClippedView(list.get(pos))) {
+                int gStart = pos;
+                while (gStart > 0 && isClippedView(list.get(gStart))) {
+                    gStart--;
+                }
+                int gEnd = pos;
+                while (gEnd + 1 < list.size() && isClippedView(list.get(gEnd + 1))) {
+                    gEnd++;
+                }
+                int distBelow = pos - gStart;
+                int distAbove = (gEnd + 1) - pos;
+                if (distBelow < distAbove) {
+                    return gStart;
+                }
+                if (distAbove < distBelow) {
+                    return gEnd + 1;
+                }
+                return movingUp ? (gEnd + 1) : gStart;
             }
-            int gEnd = pos;
-            while (gEnd + 1 < list.size() && isClippedView(list.get(gEnd + 1))) {
-                gEnd++;
+            // Also avoid splitting a contiguous non-destructive groupId block
+            String prevGid = getGroupId(list.get(pos - 1));
+            String curGid = getGroupId(list.get(pos));
+            if (prevGid != null && prevGid.equals(curGid)) {
+                int gStart = pos - 1;
+                while (gStart > 0 && prevGid.equals(getGroupId(list.get(gStart - 1)))) {
+                    gStart--;
+                }
+                int gEnd = pos;
+                while (gEnd + 1 < list.size() && prevGid.equals(getGroupId(list.get(gEnd + 1)))) {
+                    gEnd++;
+                }
+                int distBelow = pos - gStart;
+                int distAbove = (gEnd + 1) - pos;
+                if (distBelow < distAbove) {
+                    return gStart;
+                }
+                if (distAbove < distBelow) {
+                    return gEnd + 1;
+                }
+                return movingUp ? (gEnd + 1) : gStart;
             }
-            int distBelow = pos - gStart;
-            int distAbove = (gEnd + 1) - pos;
-            if (distBelow < distAbove) {
-                return gStart;
-            }
-            if (distAbove < distBelow) {
-                return gEnd + 1;
-            }
-            return movingUp ? (gEnd + 1) : gStart;
+            return pos;
         }
 
         /**
-         * Reorders a single clipped layer or a base layer (with its entire contiguous clipped group)
-         * while preventing group splitting and auto-releasing invalid clips.
+         * Reorders a single clipped layer, a base+clipped chain, or a whole non-destructive group
+         * while preventing group/clipping splitting and auto-releasing invalid clips.
          */
         public static void moveLayerOrGroup(textContainer container, View movedView, int requestedIndex, boolean recordHistory) {
             if (container == null || movedView == null) {
@@ -224,12 +286,69 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
                 all.add(container.getChildAt(i));
             }
 
+            String movedGid = getGroupId(movedView);
+            boolean moveWholeGroupId = false;
+            int grpMinIdx = -1;
+            int grpMaxIdx = -1;
+            if (movedGid != null) {
+                for (int i = 0; i < count; i++) {
+                    if (movedGid.equals(getGroupId(all.get(i)))) {
+                        if (grpMinIdx == -1) {
+                            grpMinIdx = i;
+                        }
+                        grpMaxIdx = i;
+                    }
+                }
+                // Move whole group block when dragged outside the group's span
+                if (grpMinIdx != -1 && (clampedReq < grpMinIdx || clampedReq > grpMaxIdx)) {
+                    moveWholeGroupId = true;
+                }
+            }
+
             ArrayList<View> result = new ArrayList<>(count);
             boolean movedIsClipped = isClippedView(movedView);
             boolean releasedByMove = false;
             Bundle preReleaseBundle = null;
 
-            if (movedIsClipped) {
+            if (moveWholeGroupId) {
+                ArrayList<View> block = new ArrayList<>();
+                ArrayList<View> remaining = new ArrayList<>();
+                int firstBlockIdx = -1;
+                int removedBeforeReq = 0;
+                int scanIdx = 0;
+                while (scanIdx < count) {
+                    int[] unitRange = getClippedGroupRange(container, scanIdx);
+                    int uStart = unitRange[0];
+                    int uEnd = unitRange[1];
+                    boolean unitBelongsToGroup = false;
+                    for (int c = uStart; c <= uEnd; c++) {
+                        if (movedGid.equals(getGroupId(all.get(c)))) {
+                            unitBelongsToGroup = true;
+                            break;
+                        }
+                    }
+                    for (int c = uStart; c <= uEnd; c++) {
+                        View v = all.get(c);
+                        if (unitBelongsToGroup) {
+                            if (firstBlockIdx == -1) {
+                                firstBlockIdx = c;
+                            }
+                            block.add(v);
+                            if (c <= clampedReq) {
+                                removedBeforeReq++;
+                            }
+                        } else {
+                            remaining.add(v);
+                        }
+                    }
+                    scanIdx = uEnd + 1;
+                }
+                int rawPos = clampedReq > firstBlockIdx ? ((clampedReq - removedBeforeReq) + 1) : clampedReq;
+                int insertPos = Math.max(0, Math.min(remaining.size(), rawPos));
+                insertPos = snapOutsideGroup(remaining, insertPos, clampedReq > firstBlockIdx);
+                result.addAll(remaining);
+                result.addAll(insertPos, block);
+            } else if (movedIsClipped) {
                 int baseIdx = getBaseIndex(container, fromIdx);
                 View baseView = container.getChildAt(baseIdx);
                 ArrayList<View> remaining = new ArrayList<>(all);
@@ -523,6 +642,23 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         canvas.restoreToCount(save);
     }
 
+    /**
+     * Draws a child view directly into {@code canvas} with its layout offset and transform matrix,
+     * bypassing {@link #drawChild} hardware RenderNode caching so multi-pass clip flags
+     * ({@code shadowOnlyForClip}, {@code suppressShadowForClip}, {@code suppressSelectionOverlay})
+     * never poison a cached DisplayList.
+     */
+    private void drawTransformedView(Canvas canvas, View view) {
+        int save = canvas.save();
+        canvas.translate(view.getLeft(), view.getTop());
+        Matrix m = view.getMatrix();
+        if (m != null && !m.isIdentity()) {
+            canvas.concat(m);
+        }
+        view.draw(canvas);
+        canvas.restoreToCount(save);
+    }
+
     @Override // android.view.ViewGroup
     protected void dispatchDraw(Canvas canvas) {
         int count = getChildCount();
@@ -530,7 +666,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
             super.dispatchDraw(canvas);
             return;
         }
-        if (!canvas.getClipBounds(this.tmpCanvasClip)) {
+        if (!canvas.getClipBounds(this.tmpCanvasClip) || this.tmpCanvasClip.isEmpty()) {
             return;
         }
         float clipLeft = this.tmpCanvasClip.left;
@@ -581,12 +717,12 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
 
             AbstractComponent baseComp = baseView instanceof AbstractComponent ? (AbstractComponent) baseView : null;
             // Draw outer shadow behind the base layer BEFORE opening the clipping saveLayer
-            // so clipped layers mask to the base silhouette rather than tinting its drop shadow.
-            if (baseComp != null) {
+            // only when the base actually has an outer shadow, using drawTransformedView so RenderNode stays clean.
+            if (baseComp != null && baseComp.hasOuterShadowForClip()) {
                 try {
                     baseComp.shadowOnlyForClip = true;
                     baseComp.suppressSelectionOverlay = true;
-                    drawChild(canvas, baseView, drawingTime);
+                    drawTransformedView(canvas, baseView);
                 } finally {
                     baseComp.shadowOnlyForClip = false;
                     baseComp.suppressSelectionOverlay = false;
@@ -606,7 +742,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
                         baseComp.suppressSelectionOverlay = true;
                     }
                     try {
-                        drawChild(canvas, baseView, drawingTime);
+                        drawTransformedView(canvas, baseView);
                     } finally {
                         if (baseComp != null) {
                             baseComp.suppressShadowForClip = false;
@@ -629,7 +765,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
                             if (clipComp != null) {
                                 clipComp.suppressSelectionOverlay = true;
                             }
-                            drawChild(canvas, clipView, drawingTime);
+                            drawTransformedView(canvas, clipView);
                         } finally {
                             if (clipComp != null) {
                                 clipComp.suppressSelectionOverlay = false;
@@ -904,12 +1040,15 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         shapeComponent.setY(viewOrigin.y);
         if (src.isClipped && srcIdx > 0) {
             shapeComponent.isClipped = true;
+            shapeComponent.groupId = src.groupId;
             addView(shapeComponent, srcIdx + 1);
         } else {
             shapeComponent.isClipped = false;
+            shapeComponent.groupId = null;
             addView(shapeComponent);
         }
         ClippingRelationshipEngine.enforceInvariants(this);
+        ClippingRelationshipEngine.enforceGroupInvariants(this);
         OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
         if (onSelectionChangedListener != null) {
             onSelectionChangedListener.onShapeCreate(randomString);
@@ -935,12 +1074,15 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         textComponent.setY(viewOrigin.y);
         if (src.isClipped && srcIdx > 0) {
             textComponent.isClipped = true;
+            textComponent.groupId = src.groupId;
             addView(textComponent, srcIdx + 1);
         } else {
             textComponent.isClipped = false;
+            textComponent.groupId = null;
             addView(textComponent);
         }
         ClippingRelationshipEngine.enforceInvariants(this);
+        ClippingRelationshipEngine.enforceGroupInvariants(this);
         OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
         if (onSelectionChangedListener != null) {
             onSelectionChangedListener.onTextCreate(randomString);
@@ -1065,10 +1207,11 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     }
 
     public void hideLockObjects(ArrayList<String> arrayList, boolean z) {
+        ArrayList<String> expanded = expandWithGroupMembers(arrayList);
         Iterator<Map.Entry<Integer, ShapeComponent>> it = this.shapes.entrySet().iterator();
         while (it.hasNext()) {
             ShapeComponent shapeComponent = this.shapes.get(Integer.valueOf(it.next().getKey().intValue()));
-            if (arrayList.contains(shapeComponent.reference)) {
+            if (expanded.contains(shapeComponent.reference)) {
                 if (z) {
                     shapeComponent.setHidden(!shapeComponent.isHidden());
                 } else {
@@ -1079,7 +1222,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         Iterator<Map.Entry<Integer, TextComponent>> it2 = this.texts.entrySet().iterator();
         while (it2.hasNext()) {
             TextComponent textComponent = this.texts.get(Integer.valueOf(it2.next().getKey().intValue()));
-            if (arrayList.contains(textComponent.reference)) {
+            if (expanded.contains(textComponent.reference)) {
                 if (z) {
                     textComponent.setHidden(!textComponent.isHidden());
                 } else {
@@ -1087,6 +1230,360 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
                 }
             }
         }
+        invalidate();
+        notifyLayersOrderChanged();
+    }
+
+    public ArrayList<String> expandWithGroupMembers(ArrayList<String> refs) {
+        ArrayList<String> expanded = new ArrayList<>();
+        if (refs == null || refs.isEmpty()) {
+            return expanded;
+        }
+        ArrayList<String> groupIds = new ArrayList<>();
+        int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = getChildAt(i);
+            String ref = getComponentReference(child);
+            if (ref != null && refs.contains(ref)) {
+                if (!expanded.contains(ref)) {
+                    expanded.add(ref);
+                }
+                String gid = ClippingRelationshipEngine.getGroupId(child);
+                if (gid != null && !groupIds.contains(gid)) {
+                    groupIds.add(gid);
+                }
+            }
+        }
+        if (!groupIds.isEmpty()) {
+            for (int i = 0; i < count; i++) {
+                View child = getChildAt(i);
+                String gid = ClippingRelationshipEngine.getGroupId(child);
+                String ref = getComponentReference(child);
+                if (gid != null && ref != null && groupIds.contains(gid) && !expanded.contains(ref)) {
+                    expanded.add(ref);
+                }
+            }
+        }
+        return expanded;
+    }
+
+    public void setGroupHidden(String groupId, boolean hidden) {
+        if (groupId == null || groupId.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (groupId.equals(ClippingRelationshipEngine.getGroupId(child))) {
+                if (child instanceof ShapeComponent) {
+                    ((ShapeComponent) child).setHidden(hidden);
+                } else if (child instanceof TextComponent) {
+                    ((TextComponent) child).setHidden(hidden);
+                }
+            }
+        }
+        invalidate();
+    }
+
+    public void setGroupLocked(String groupId, boolean locked) {
+        if (groupId == null || groupId.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (groupId.equals(ClippingRelationshipEngine.getGroupId(child))) {
+                if (child instanceof ShapeComponent) {
+                    ((ShapeComponent) child).setLocked(locked);
+                } else if (child instanceof TextComponent) {
+                    ((TextComponent) child).setLocked(locked);
+                }
+            }
+        }
+        invalidate();
+    }
+
+    public void beginGroupMove(AbstractComponent lead) {
+        this.groupMovePreBundles.clear();
+        if (lead == null || lead.groupId == null || lead.groupId.isEmpty()) {
+            return;
+        }
+        String gid = lead.groupId;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child instanceof AbstractComponent) {
+                AbstractComponent comp = (AbstractComponent) child;
+                if (comp != lead && gid.equals(comp.groupId)) {
+                    Bundle b = saveComponentBundle(comp);
+                    if (b != null) {
+                        this.groupMovePreBundles.put(comp, b);
+                    }
+                }
+            }
+        }
+    }
+
+    public void offsetGroupSiblings(AbstractComponent lead, float dx, float dy) {
+        if (lead == null || lead.groupId == null || lead.groupId.isEmpty() || (dx == 0.0f && dy == 0.0f)) {
+            return;
+        }
+        String gid = lead.groupId;
+        boolean hasClipped = ClippingRelationshipEngine.hasAnyClipping(this);
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            if (child != lead && (child instanceof AbstractComponent)) {
+                AbstractComponent comp = (AbstractComponent) child;
+                if (gid.equals(comp.groupId)) {
+                    comp.setX(comp.getX() + dx);
+                    comp.setY(comp.getY() + dy);
+                }
+            }
+        }
+        if (hasClipped) {
+            invalidate();
+        }
+    }
+
+    public boolean commitGroupMoveUndo(AbstractComponent lead, Bundle leadPreBundle) {
+        if (lead == null || lead.groupId == null || lead.groupId.isEmpty() || this.groupMovePreBundles.isEmpty()) {
+            this.groupMovePreBundles.clear();
+            return false;
+        }
+        if (!(this.mSelectionListener instanceof MainActivity)) {
+            this.groupMovePreBundles.clear();
+            return false;
+        }
+        MainActivity ma = (MainActivity) this.mSelectionListener;
+        boolean startedGroup = !ma.history.isGrouping();
+        if (startedGroup) {
+            ma.history.startGrouping();
+        }
+        if (leadPreBundle != null) {
+            if (lead instanceof TextComponent) {
+                ma.history.addAction(leadPreBundle, com.imaginstudio.imagetools.pixellab.undo.HistoryType.text_action, ((TextComponent) lead).reference);
+            } else if (lead instanceof ShapeComponent) {
+                ma.history.addAction(leadPreBundle, com.imaginstudio.imagetools.pixellab.undo.HistoryType.shape_action, ((ShapeComponent) lead).reference);
+            }
+        }
+        for (Map.Entry<AbstractComponent, Bundle> entry : this.groupMovePreBundles.entrySet()) {
+            AbstractComponent sib = entry.getKey();
+            Bundle pre = entry.getValue();
+            if (pre != null) {
+                if (sib instanceof TextComponent) {
+                    ma.history.addAction(pre, com.imaginstudio.imagetools.pixellab.undo.HistoryType.text_action, ((TextComponent) sib).reference);
+                } else if (sib instanceof ShapeComponent) {
+                    ma.history.addAction(pre, com.imaginstudio.imagetools.pixellab.undo.HistoryType.shape_action, ((ShapeComponent) sib).reference);
+                }
+            }
+        }
+        if (startedGroup) {
+            ma.history.endGrouping();
+        }
+        this.groupMovePreBundles.clear();
+        return true;
+    }
+
+    public boolean canGroupSelection(ArrayList<String> selectedRefs) {
+        if (selectedRefs == null || selectedRefs.size() < 2) {
+            return false;
+        }
+        String commonGid = null;
+        boolean allSameGroup = true;
+        int matched = 0;
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            String ref = getComponentReference(child);
+            if (ref != null && selectedRefs.contains(ref)) {
+                matched++;
+                String gid = ClippingRelationshipEngine.getGroupId(child);
+                if (gid == null) {
+                    allSameGroup = false;
+                } else if (commonGid == null) {
+                    commonGid = gid;
+                } else if (!commonGid.equals(gid)) {
+                    allSameGroup = false;
+                }
+            }
+        }
+        return matched >= 2 && !(allSameGroup && commonGid != null);
+    }
+
+    public boolean hasGroupedInSelection(ArrayList<String> selectedRefs) {
+        if (selectedRefs == null || selectedRefs.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < getChildCount(); i++) {
+            View child = getChildAt(i);
+            String ref = getComponentReference(child);
+            if (ref != null && selectedRefs.contains(ref) && ClippingRelationshipEngine.getGroupId(child) != null) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public void groupObjects(ArrayList<String> selectedRefs) {
+        if (selectedRefs == null || selectedRefs.size() < 2) {
+            return;
+        }
+        int count = getChildCount();
+        if (count < 2) {
+            return;
+        }
+
+        // Collect intact clipping units ([base..end]) containing any selected ref
+        ArrayList<View> groupedViews = new ArrayList<>();
+        ArrayList<View> remainingViews = new ArrayList<>();
+        int lastSelectedOrigIdx = -1;
+        int i = 0;
+        while (i < count) {
+            int[] range = ClippingRelationshipEngine.getClippedGroupRange(this, i);
+            int uStart = range[0];
+            int uEnd = range[1];
+            boolean unitSelected = false;
+            for (int c = uStart; c <= uEnd; c++) {
+                String ref = getComponentReference(getChildAt(c));
+                if (ref != null && selectedRefs.contains(ref)) {
+                    unitSelected = true;
+                    break;
+                }
+            }
+            for (int c = uStart; c <= uEnd; c++) {
+                View v = getChildAt(c);
+                if (unitSelected) {
+                    groupedViews.add(v);
+                    lastSelectedOrigIdx = c;
+                } else {
+                    remainingViews.add(v);
+                }
+            }
+            i = uEnd + 1;
+        }
+        if (groupedViews.size() < 2) {
+            return;
+        }
+
+        // Record undo states for all layers in groupedViews plus any old-group siblings that may lose a group
+        if (this.mSelectionListener instanceof MainActivity) {
+            MainActivity ma = (MainActivity) this.mSelectionListener;
+            boolean startedGroup = !ma.history.isGrouping();
+            if (startedGroup) {
+                ma.history.startGrouping();
+            }
+            for (int k = 0; k < count; k++) {
+                View v = getChildAt(k);
+                if (groupedViews.contains(v) || ClippingRelationshipEngine.getGroupId(v) != null) {
+                    Bundle pre = saveComponentBundle(v);
+                    if (pre != null) {
+                        if (v instanceof TextComponent) {
+                            ma.history.addAction(pre, com.imaginstudio.imagetools.pixellab.undo.HistoryType.text_action, ((TextComponent) v).reference);
+                        } else if (v instanceof ShapeComponent) {
+                            ma.history.addAction(pre, com.imaginstudio.imagetools.pixellab.undo.HistoryType.shape_action, ((ShapeComponent) v).reference);
+                        }
+                    }
+                }
+            }
+            if (startedGroup) {
+                ma.history.endGrouping();
+            }
+        }
+
+        String newGroupId = "grp_" + getRandomString(6);
+        for (View v : groupedViews) {
+            if (v instanceof AbstractComponent) {
+                ((AbstractComponent) v).setGroupId(newGroupId);
+            }
+        }
+
+        // Place grouped units together contiguously at the top-most selected unit position,
+        // snapping outside any external clipping/group blocks so nothing gets split.
+        int removedUpToLast = 0;
+        for (int k = 0; k <= lastSelectedOrigIdx; k++) {
+            if (groupedViews.contains(getChildAt(k))) {
+                removedUpToLast++;
+            }
+        }
+        int insertPos = Math.max(0, Math.min(remainingViews.size(), (lastSelectedOrigIdx + 1) - removedUpToLast));
+        insertPos = ClippingRelationshipEngine.snapOutsideGroup(remainingViews, insertPos, true);
+
+        ArrayList<View> reordered = new ArrayList<>(count);
+        reordered.addAll(remainingViews);
+        reordered.addAll(insertPos, groupedViews);
+
+        boolean changed = false;
+        for (int k = 0; k < count; k++) {
+            if (reordered.get(k) != getChildAt(k)) {
+                changed = true;
+                break;
+            }
+        }
+        if (changed) {
+            for (int k = count - 1; k >= 0; k--) {
+                detachViewFromParent(k);
+            }
+            for (int k = 0; k < count; k++) {
+                View v = reordered.get(k);
+                attachViewToParent(v, k, v.getLayoutParams());
+            }
+        }
+
+        ClippingRelationshipEngine.enforceInvariants(this);
+        ClippingRelationshipEngine.enforceGroupInvariants(this);
+        invalidate();
+        notifyLayersOrderChanged();
+    }
+
+    public void ungroupObjects(ArrayList<String> selectedRefs) {
+        if (selectedRefs == null || selectedRefs.isEmpty()) {
+            return;
+        }
+        ArrayList<String> groupIds = new ArrayList<>();
+        int count = getChildCount();
+        for (int i = 0; i < count; i++) {
+            View v = getChildAt(i);
+            String ref = getComponentReference(v);
+            String gid = ClippingRelationshipEngine.getGroupId(v);
+            if (ref != null && gid != null && selectedRefs.contains(ref) && !groupIds.contains(gid)) {
+                groupIds.add(gid);
+            }
+        }
+        if (groupIds.isEmpty()) {
+            return;
+        }
+
+        if (this.mSelectionListener instanceof MainActivity) {
+            MainActivity ma = (MainActivity) this.mSelectionListener;
+            boolean startedGroup = !ma.history.isGrouping();
+            if (startedGroup) {
+                ma.history.startGrouping();
+            }
+            for (int i = 0; i < count; i++) {
+                View v = getChildAt(i);
+                String gid = ClippingRelationshipEngine.getGroupId(v);
+                if (gid != null && groupIds.contains(gid)) {
+                    Bundle pre = saveComponentBundle(v);
+                    if (pre != null) {
+                        if (v instanceof TextComponent) {
+                            ma.history.addAction(pre, com.imaginstudio.imagetools.pixellab.undo.HistoryType.text_action, ((TextComponent) v).reference);
+                        } else if (v instanceof ShapeComponent) {
+                            ma.history.addAction(pre, com.imaginstudio.imagetools.pixellab.undo.HistoryType.shape_action, ((ShapeComponent) v).reference);
+                        }
+                    }
+                }
+            }
+            if (startedGroup) {
+                ma.history.endGrouping();
+            }
+        }
+
+        for (int i = 0; i < count; i++) {
+            View v = getChildAt(i);
+            String gid = ClippingRelationshipEngine.getGroupId(v);
+            if (gid != null && groupIds.contains(gid) && (v instanceof AbstractComponent)) {
+                ((AbstractComponent) v).setGroupId(null);
+            }
+        }
+
+        invalidate();
+        notifyLayersOrderChanged();
     }
 
     public void mergeObjects(ArrayList<String> arrayList) {
@@ -1272,6 +1769,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
                 }
             }
             ClippingRelationshipEngine.enforceInvariants(this);
+            ClippingRelationshipEngine.enforceGroupInvariants(this);
         }
     }
 
@@ -1396,6 +1894,8 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
                 removeObjectByReference(History.ComponentType.unspecified, it.next(), false);
             }
         }
+        ClippingRelationshipEngine.enforceInvariants(this);
+        ClippingRelationshipEngine.enforceGroupInvariants(this);
         OnLayersListener onLayersListener = this.layersListener;
         if (onLayersListener != null) {
             onLayersListener.objectCountChanged();
@@ -1405,6 +1905,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     @Override // android.view.ViewGroup, android.view.ViewManager
     public void removeView(View view) {
         super.removeView(view);
+        ClippingRelationshipEngine.enforceGroupInvariants(this);
         OnLayersListener onLayersListener = this.layersListener;
         if (onLayersListener != null) {
             onLayersListener.objectCountChanged();
