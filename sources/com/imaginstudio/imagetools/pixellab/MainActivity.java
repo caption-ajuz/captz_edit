@@ -1732,7 +1732,12 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             }
         } else if (this.textContain.curr_id != -1) {
             if (i == 3) {
-                new textEditorDialog(this, this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id)).returnText(), new textEditorDialog.onTextChangedListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.25
+                TextComponent currentText = this.textContain.texts.get(Integer.valueOf(this.textContain.curr_id));
+                String currentFontPath = null;
+                if (currentText != null && currentText.getFonts() != null && currentText.getFonts().getLastAttr() != null && currentText.getFonts().getLastAttr().getFont() != null) {
+                    currentFontPath = currentText.getFonts().getLastAttr().getFont().getPath();
+                }
+                new textEditorDialog(this, currentText.returnText(), currentFontPath, new textEditorDialog.onTextChangedListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.25
                     @Override // com.imaginstudio.imagetools.pixellab.textEditorDialog.onTextChangedListener
                     public void onTextDone(String str) {
                         MainActivity.this.doneEditing();

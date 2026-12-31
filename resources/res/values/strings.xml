@@ -467,4 +467,12 @@
     <string name="select_subject_feather">Feather: 0px</string>
     <string name="select_subject_no_subject">No subject detected</string>
     <string name="z_rot">z rotation</string>
+    <string name="malayalam_convert_short">മ⇄</string>
+    <string name="malayalam_converter">Malayalam Font Converter</string>
+    <string name="malayalam_unicode_to_fml">Unicode → FML</string>
+    <string name="malayalam_unicode_to_ml">Unicode → ML</string>
+    <string name="malayalam_legacy_to_unicode">FML / ML → Unicode</string>
+    <string name="malayalam_hint_select_fml">Converted to FML. Select an FML font to display properly.</string>
+    <string name="malayalam_hint_select_ml">Converted to ML. Select an ML font (e.g., ML-TT) to display properly.</string>
+    <string name="malayalam_hint_select_unicode">Converted to Unicode. Select a Unicode font if needed.</string>
 </resources>
