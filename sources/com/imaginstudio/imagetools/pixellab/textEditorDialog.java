@@ -49,8 +49,8 @@ public class textEditorDialog extends AlertDialog {
         this.editArea.setOnFocusChangeListener(new View.OnFocusChangeListener() { // from class: com.imaginstudio.imagetools.pixellab.textEditorDialog.1
             @Override // android.view.View.OnFocusChangeListener
             public void onFocusChange(View view, boolean z) {
-                if (z) {
-                    textEditorDialog.this.getWindow().setSoftInputMode(5);
+                if (z && textEditorDialog.this.getWindow() != null) {
+                    textEditorDialog.this.getWindow().setSoftInputMode(21);
                 }
             }
         });
@@ -187,7 +187,9 @@ public class textEditorDialog extends AlertDialog {
     @Override // android.app.AlertDialog, android.app.Dialog
     protected void onCreate(Bundle bundle) {
         super.onCreate(bundle);
-        getWindow().setSoftInputMode(4);
-        getWindow().setFlags(1024, 1024);
+        if (getWindow() != null) {
+            getWindow().setSoftInputMode(20);
+            getWindow().setFlags(1024, 1024);
+        }
     }
 }

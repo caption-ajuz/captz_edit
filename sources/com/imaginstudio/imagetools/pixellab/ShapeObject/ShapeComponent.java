@@ -49,6 +49,7 @@ public class ShapeComponent extends AbstractComponent {
     private static final int MAX_EFFECT_CACHE_DIM = 512;
     private static final int MAX_SOURCE_DECODE_DIM = 1600;
     private static final int MAX_WORKING_CACHE_DIM = 1024;
+    private static final int HIT_ALPHA_THRESHOLD = 24;
     private static final int DRAGGING_HANDLE_HEIGHTOR = 3;
     private static final int DRAGGING_HANDLE_RESIZOR = 0;
     private static final int DRAGGING_HANDLE_ROTATE = 5;
@@ -202,6 +203,9 @@ public class ShapeComponent extends AbstractComponent {
     private boolean tmpHidden;
     float[] tmpPointPost;
     float[] tmpPointPre;
+    private final Matrix tmpHitMatrix = new Matrix();
+    private final Matrix tmpHitInvMatrix = new Matrix();
+    private final float[] tmpHitPoint = new float[2];
     public float width_f;
     PointF widthor;
 
@@ -1276,32 +1280,34 @@ public class ShapeComponent extends AbstractComponent {
                 if (!this.isSelected && !z) {
                     return false;
                 }
-                float fDist = dist(relX, relY, this.resizor);
-                if (fDist <= bigRadius) {
-                    this.dragID = 0;
-                } else {
+                this.dragID = -1;
+                if (this.isSelected) {
+                    updateHandlePos();
+                    float fDist = dist(relX, relY, this.resizor);
                     float fDist2 = dist(relX, relY, this.widthor);
-                    if (fDist2 > bigRadius || !enoughRoomWidthor()) {
-                        float fDist3 = dist(relX, relY, this.heightor);
-                        if (fDist3 <= bigRadius && enoughRoomHeightor()) {
-                            this.dragID = 3;
-                        } else if (z) {
-                            this.dragID = 4;
-                        } else {
-                            float f3 = bigRadius * 2.0f;
-                            if (fDist <= f3) {
-                                this.dragID = 0;
-                            } else if (enoughRoomWidthor() && fDist2 <= f3) {
-                                this.dragID = 2;
-                            } else if (enoughRoomHeightor() && fDist3 <= f3) {
-                                this.dragID = 3;
-                            } else if (dist(relX, relY, this.rotator) <= f3) {
-                                this.dragID = 5;
-                            }
-                        }
-                    } else {
+                    float fDist3 = dist(relX, relY, this.heightor);
+                    if (fDist <= bigRadius) {
+                        this.dragID = 0;
+                    } else if (fDist2 <= bigRadius && enoughRoomWidthor()) {
                         this.dragID = 2;
+                    } else if (fDist3 <= bigRadius && enoughRoomHeightor()) {
+                        this.dragID = 3;
+                    } else if (z) {
+                        this.dragID = 4;
+                    } else {
+                        float f3 = bigRadius * 2.0f;
+                        if (fDist <= f3) {
+                            this.dragID = 0;
+                        } else if (enoughRoomWidthor() && fDist2 <= f3) {
+                            this.dragID = 2;
+                        } else if (enoughRoomHeightor() && fDist3 <= f3) {
+                            this.dragID = 3;
+                        } else if (dist(relX, relY, this.rotator) <= f3) {
+                            this.dragID = 5;
+                        }
                     }
+                } else if (z) {
+                    this.dragID = 4;
                 }
                 OnSelectEventListener_shape onSelectEventListener_shape2 = this.SelectListener;
                 if (onSelectEventListener_shape2 != null && !this.isSelected) {
@@ -1457,7 +1463,7 @@ public class ShapeComponent extends AbstractComponent {
             setStroke(bundle.getBoolean(appStateConstants.SHAPE_STROKE_ENABLED, this.strokeEnabled), bundle.getInt(appStateConstants.SHAPE_STROKE_WIDTH, this.strokeRadius), bundle.getInt(appStateConstants.SHAPE_STROKE_COLOR, this.strokeColor));
             setShapeOpacity(bundle.getInt(appStateConstants.SHAPE_OPACITY, getShapeOpacity()));
             setShapeOpacityShadowInclude(bundle.getBoolean(appStateConstants.SHAPE_OPACITY_SHADOW_INCLUDE, isShapeOpacityShadowInclude()));
-            if (bundle.getIntegerArrayList(appStateConstants.SHAPE_REMOVE_COLOR_CT) != null) {
+            if (bundle.getStringArrayList(appStateConstants.SHAPE_REMOVE_COLOR_CT) != null) {
                 stringArrayList = bundle.getStringArrayList(appStateConstants.SHAPE_REMOVE_COLOR_CT);
             } else if (bundle.getInt(appStateConstants.SHAPE_REMOVE_COLOR_COLOR) == 0 || bundle.getInt(appStateConstants.SHAPE_REMOVE_COLOR_TOLERANCE) == 0) {
                 stringArrayList = null;
@@ -1817,10 +1823,13 @@ public class ShapeComponent extends AbstractComponent {
         this.flipVer = false;
         this.circularCrop = false;
         this.bezierMaskEnabled = false;
+        this.bezierMaskBundle = null;
         this.bezierMaskPath = null;
         this.bmpMasks = null;
         this.removeColorEnabled = false;
         this.currBitmap = null;
+        recycleQuietly(this.bitmap_cache);
+        this.bitmap_cache = null;
         fullRedraw();
     }
 
@@ -2120,6 +2129,86 @@ public class ShapeComponent extends AbstractComponent {
     @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
     public boolean isLayerHidden() {
         return this.hidden;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isLayerLocked() {
+        return this.locked;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isHandleHit(CustomMotionEvent customMotionEvent) {
+        if (!this.isSelected || this.locked) {
+            return false;
+        }
+        updateHandlePos();
+        float relX = customMotionEvent.getRelX();
+        float relY = customMotionEvent.getRelY();
+        boolean inside = relX <= this.width_f && relY <= this.height_f && relY >= 0.0f && relX >= 0.0f;
+        float bigRadius = getBigRadius();
+        float outerRadius = bigRadius * 2.0f;
+        float r = inside ? bigRadius : outerRadius;
+        if (dist(relX, relY, this.resizor) <= r) {
+            return true;
+        }
+        if (enoughRoomWidthor() && dist(relX, relY, this.widthor) <= r) {
+            return true;
+        }
+        if (enoughRoomHeightor() && dist(relX, relY, this.heightor) <= r) {
+            return true;
+        }
+        return !inside && dist(relX, relY, this.rotator) <= outerRadius;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isOpaqueAtLocalPoint(float relX, float relY) {
+        if (this.width_f <= 0.0f || this.height_f <= 0.0f) {
+            return false;
+        }
+        float lx = relX;
+        float ly = relY;
+        if (this.perspectiveEnabled && !this.tempDisablePerspective) {
+            float w = this.width_f;
+            float h = this.height_f;
+            this.tmpHitMatrix.setPolyToPoly(
+                    new float[]{0.0f, 0.0f, w, 0.0f, w, h, 0.0f, h}, 0,
+                    new float[]{
+                            this.perspectivePoint1.x * w, this.perspectivePoint1.y * h,
+                            this.perspectivePoint2.x * w, this.perspectivePoint2.y * h,
+                            this.perspectivePoint3.x * w, this.perspectivePoint3.y * h,
+                            this.perspectivePoint4.x * w, this.perspectivePoint4.y * h
+                    }, 0, 4);
+            if (this.tmpHitMatrix.invert(this.tmpHitInvMatrix)) {
+                this.tmpHitPoint[0] = lx;
+                this.tmpHitPoint[1] = ly;
+                this.tmpHitInvMatrix.mapPoints(this.tmpHitPoint);
+                lx = this.tmpHitPoint[0];
+                ly = this.tmpHitPoint[1];
+            }
+        }
+        if (lx < 0.0f || lx > this.width_f || ly < 0.0f || ly > this.height_f) {
+            return false;
+        }
+        Bitmap cache = this.bitmap_cache;
+        if (!validImage(cache) || this.need_redraw) {
+            return true;
+        }
+        int bw = cache.getWidth();
+        int bh = cache.getHeight();
+        int cx = Math.max(0, Math.min(bw - 1, Math.round((lx / this.width_f) * bw)));
+        int cy = Math.max(0, Math.min(bh - 1, Math.round((ly / this.height_f) * bh)));
+        int minX = Math.max(0, cx - 1);
+        int maxX = Math.min(bw - 1, cx + 1);
+        int minY = Math.max(0, cy - 1);
+        int maxY = Math.min(bh - 1, cy + 1);
+        for (int y = minY; y <= maxY; y++) {
+            for (int x = minX; x <= maxX; x++) {
+                if (Color.alpha(cache.getPixel(x, y)) >= HIT_ALPHA_THRESHOLD) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent

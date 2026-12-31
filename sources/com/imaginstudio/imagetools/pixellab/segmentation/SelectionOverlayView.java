@@ -66,8 +66,7 @@ public class SelectionOverlayView extends View {
         this.targetPivotY = top + pivotY;
         this.hasTransform = Math.abs(rotation) > 0.01f;
 
-        float threshold = options != null ? options.threshold : 0.42f;
-        this.contourPath = MaskRefiner.traceContourPath(result.saliencyMap, threshold, width, height);
+        this.contourPath = MaskRefiner.traceContourPath(result.saliencyMap, options, width, height);
 
         setVisibility(VISIBLE);
         startAnimation();
@@ -78,9 +77,8 @@ public class SelectionOverlayView extends View {
         if (result == null || getVisibility() != VISIBLE) {
             return;
         }
-        float threshold = options != null ? options.threshold : 0.42f;
         this.contourPath = MaskRefiner.traceContourPath(
-                result.saliencyMap, threshold, this.targetBounds.width(), this.targetBounds.height());
+                result.saliencyMap, options, this.targetBounds.width(), this.targetBounds.height());
         invalidate();
     }
 

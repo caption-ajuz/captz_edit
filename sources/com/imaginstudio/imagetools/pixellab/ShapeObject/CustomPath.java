@@ -199,56 +199,48 @@ public class CustomPath {
     }
 
     private void applyArrayData(ArrayList<String> arrayList) {
+        int size = arrayList.size();
         int i = 0;
-        while (i < arrayList.size()) {
+        while (i < size) {
             String str = arrayList.get(i);
-            byte b = -1;
-            int iHashCode = str.hashCode();
-            if (iHashCode != 99) {
-                if (iHashCode != 102) {
-                    if (iHashCode != 108) {
-                        if (iHashCode != 111) {
-                            if (iHashCode != 113) {
-                                if (iHashCode == 114 && str.equals(ACTION_TYPE_RECT)) {
-                                    b = 4;
-                                }
-                            } else if (str.equals(ACTION_TYPE_QUADTO)) {
-                                b = 3;
-                            }
-                        } else if (str.equals(ACTION_TYPE_OVAL)) {
-                            b = 5;
-                        }
-                    } else if (str.equals(ACTION_TYPE_LINETO)) {
-                        b = 2;
-                    }
-                } else if (str.equals(ACTION_TYPE_FILL_TYPE)) {
-                    b = 0;
+            if (ACTION_TYPE_FILL_TYPE.equals(str)) {
+                if (i + 2 > size) {
+                    break;
                 }
-            } else if (str.equals(ACTION_TYPE_CIRCLE)) {
-                b = 1;
-            }
-            if (b != 0) {
-                if (b == 1) {
-                    this.actions.add(new ActionCircle(Float.parseFloat(arrayList.get(i + 1)), Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3))));
-                } else if (b != 2) {
-                    if (b == 3) {
-                        this.actions.add(new ActionQuadTo(Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), Float.parseFloat(arrayList.get(i + 4)), Float.parseFloat(arrayList.get(i + 5)), commonFuncs.stringToBool(arrayList.get(i + 1))));
-                    } else if (b == 4) {
-                        this.actions.add(new ActionRect(Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), Float.parseFloat(arrayList.get(i + 4)), Float.parseFloat(arrayList.get(i + 5)), commonFuncs.stringToDirection(arrayList.get(i + 1))));
-                    } else if (b != 5) {
-                        i++;
-                    } else {
-                        this.actions.add(new ActionOval(new RectF(Float.parseFloat(arrayList.get(i + 1)), Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), Float.parseFloat(arrayList.get(i + 4)))));
-                        i += 5;
-                    }
-                    i += 6;
-                } else {
-                    this.actions.add(new ActionLineTo(Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), commonFuncs.stringToBool(arrayList.get(i + 1))));
-                }
-                i += 4;
-            } else {
                 setFillType(Integer.parseInt(arrayList.get(i + 1)));
                 i += 2;
+            } else if (ACTION_TYPE_CIRCLE.equals(str)) {
+                if (i + 4 > size) {
+                    break;
+                }
+                this.actions.add(new ActionCircle(Float.parseFloat(arrayList.get(i + 1)), Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3))));
+                i += 4;
+            } else if (ACTION_TYPE_LINETO.equals(str)) {
+                if (i + 4 > size) {
+                    break;
+                }
+                this.actions.add(new ActionLineTo(Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), commonFuncs.stringToBool(arrayList.get(i + 1))));
+                i += 4;
+            } else if (ACTION_TYPE_QUADTO.equals(str)) {
+                if (i + 6 > size) {
+                    break;
+                }
+                this.actions.add(new ActionQuadTo(Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), Float.parseFloat(arrayList.get(i + 4)), Float.parseFloat(arrayList.get(i + 5)), commonFuncs.stringToBool(arrayList.get(i + 1))));
+                i += 6;
+            } else if (ACTION_TYPE_RECT.equals(str)) {
+                if (i + 6 > size) {
+                    break;
+                }
+                this.actions.add(new ActionRect(Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), Float.parseFloat(arrayList.get(i + 4)), Float.parseFloat(arrayList.get(i + 5)), commonFuncs.stringToDirection(arrayList.get(i + 1))));
+                i += 6;
+            } else if (ACTION_TYPE_OVAL.equals(str)) {
+                if (i + 5 > size) {
+                    break;
+                }
+                this.actions.add(new ActionOval(new RectF(Float.parseFloat(arrayList.get(i + 1)), Float.parseFloat(arrayList.get(i + 2)), Float.parseFloat(arrayList.get(i + 3)), Float.parseFloat(arrayList.get(i + 4)))));
+                i += 5;
+            } else {
+                i++;
             }
         }
     }
@@ -266,6 +258,8 @@ public class CustomPath {
         this.fillType = i;
         if (i == 1) {
             this.cache.setFillType(Path.FillType.EVEN_ODD);
+        } else {
+            this.cache.setFillType(Path.FillType.WINDING);
         }
     }
 

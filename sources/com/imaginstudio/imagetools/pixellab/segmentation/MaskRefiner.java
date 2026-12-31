@@ -12,25 +12,41 @@ import android.graphics.Rect;
 public final class MaskRefiner {
     private static final int MAP_SIZE = OnnxU2NetSegmenter.INPUT_SIZE;
     private static final int CONTOUR_GRID = 160;
+    private static final float DEFAULT_THRESHOLD = 0.42f;
+    private static final float DEFAULT_SOFTNESS = 0.07f;
+    // Remove only tiny detached noise islands so multi-person group photos stay intact.
+    private static final float MIN_COMPONENT_RATIO = 0.006f;
+    // Cap interior hole-filling conservatively so trapped arm-torso/leg gaps stay open.
+    private static final float MAX_HOLE_RATIO = 0.01f;
 
     private MaskRefiner() {
     }
 
     /**
-     * Converts a normalized [0..1] 320x320 saliency map into a 0..255 alpha mask
-     * with smoothstep edge refinement and optional feathering.
+     * Converts a normalized [0..1] 320x320 saliency map into a refined 0..255 alpha mask
+     * with tighter smoothstep edges, group-safe connected-component filtering,
+     * area-capped interior hole filling, 1-pass 3x3 closing, and optional feathering.
      */
     public static byte[] buildAlphaMask320(float[] saliency, SegmentationOptions options) {
         int n = MAP_SIZE * MAP_SIZE;
         byte[] alpha = new byte[n];
-        float threshold = options != null ? options.threshold : 0.42f;
-        float softness = options != null ? Math.max(0.01f, options.softness) : 0.16f;
+        if (saliency == null || saliency.length < n) {
+            return alpha;
+        }
+
+        float threshold = options != null ? options.threshold : DEFAULT_THRESHOLD;
+        float softness = options != null ? Math.max(0.01f, options.softness) : DEFAULT_SOFTNESS;
+        boolean keepMainOnly = options != null && options.keepMainOnly;
         float low = threshold - softness;
         float high = threshold + softness;
         float span = Math.max(1e-4f, high - low);
 
+        byte[] fg = new byte[n];
         for (int i = 0; i < n; i++) {
             float v = saliency[i];
+            if (v >= threshold) {
+                fg[i] = 1;
+            }
             float t;
             if (v <= low) {
                 t = 0.0f;
@@ -46,12 +62,310 @@ public final class MaskRefiner {
             alpha[i] = (byte) a;
         }
 
+        int[] queue = new int[n];
+        // Pass 1: Group-safe BFS connected-component filtering (8-connected foreground).
+        int keptFg = filterConnectedComponents(fg, queue, MAP_SIZE, MAP_SIZE, keepMainOnly);
+        if (keptFg == 0) {
+            return new byte[n];
+        }
+
+        // Pass 2: Area-capped border flood-fill hole filling (4-connected background).
+        fillSmallInteriorHoles(fg, queue, MAP_SIZE, MAP_SIZE, keptFg);
+        queue = null; // Allow prompt reclamation on low-RAM devices.
+
+        // Pass 3: Separate gentle 1-pass separable 3x3 closing to bridge 1-2px cracks only.
+        byte[] temp = new byte[n];
+        closeMask3x3(fg, temp, MAP_SIZE, MAP_SIZE);
+        temp = null;
+
+        // Reconcile refined binary mask with smoothstep edge alpha:
+        // - Newly filled interior holes / closed cracks become solid foreground (255).
+        // - Soft anti-aliased edge pixels touching kept foreground stay intact.
+        // - Faint halos around removed noise islands or non-main subjects are cleared.
+        for (int y = 0; y < MAP_SIZE; y++) {
+            int rowOffset = y * MAP_SIZE;
+            for (int x = 0; x < MAP_SIZE; x++) {
+                int idx = rowOffset + x;
+                if (fg[idx] != 0) {
+                    if (saliency[idx] < threshold) {
+                        alpha[idx] = (byte) 255;
+                    }
+                } else if (alpha[idx] != 0 && !hasForegroundNeighbor8(fg, x, y, MAP_SIZE, MAP_SIZE)) {
+                    alpha[idx] = 0;
+                }
+            }
+        }
+
         if (options != null && options.featherRadiusPx > 0) {
             int radius = Math.min(12, options.featherRadiusPx);
             boxBlurAlpha(alpha, MAP_SIZE, MAP_SIZE, radius);
             boxBlurAlpha(alpha, MAP_SIZE, MAP_SIZE, radius);
         }
         return alpha;
+    }
+
+    /**
+     * Filters detached components using 8-connected BFS.
+     * Default mode preserves every substantial component (>= 0.6% of foreground area)
+     * so multi-person group photos remain intact; keepMainOnly retains only the largest.
+     */
+    private static int filterConnectedComponents(byte[] fg, int[] queue, int w, int h,
+                                                 boolean keepMainOnly) {
+        int n = w * h;
+        int totalFg = 0;
+        for (int i = 0; i < n; i++) {
+            if (fg[i] != 0) totalFg++;
+        }
+        if (totalFg == 0) {
+            return 0;
+        }
+
+        int minArea = Math.max(1, Math.round(totalFg * MIN_COMPONENT_RATIO));
+        int bestSeed = -1;
+        int bestSize = 0;
+        int keptFg = 0;
+
+        for (int start = 0; start < n; start++) {
+            if (fg[start] != 1) continue;
+
+            int head = 0;
+            int tail = 0;
+            fg[start] = 2;
+            queue[tail++] = start;
+
+            while (head < tail) {
+                int idx = queue[head++];
+                int y = idx / w;
+                int x = idx - y * w;
+                int y0 = y > 0 ? y - 1 : 0;
+                int y1 = y + 1 < h ? y + 1 : h - 1;
+                int x0 = x > 0 ? x - 1 : 0;
+                int x1 = x + 1 < w ? x + 1 : w - 1;
+                for (int ny = y0; ny <= y1; ny++) {
+                    int nRow = ny * w;
+                    for (int nx = x0; nx <= x1; nx++) {
+                        int nIdx = nRow + nx;
+                        if (fg[nIdx] == 1) {
+                            fg[nIdx] = 2;
+                            queue[tail++] = nIdx;
+                        }
+                    }
+                }
+            }
+
+            if (tail > bestSize) {
+                bestSize = tail;
+                bestSeed = start;
+            }
+            if (!keepMainOnly) {
+                if (tail < minArea) {
+                    for (int k = 0; k < tail; k++) {
+                        fg[queue[k]] = 0;
+                    }
+                } else {
+                    keptFg += tail;
+                }
+            }
+        }
+
+        if (keepMainOnly) {
+            if (bestSeed < 0) {
+                return 0;
+            }
+            int head = 0;
+            int tail = 0;
+            fg[bestSeed] = 1;
+            queue[tail++] = bestSeed;
+            while (head < tail) {
+                int idx = queue[head++];
+                int y = idx / w;
+                int x = idx - y * w;
+                int y0 = y > 0 ? y - 1 : 0;
+                int y1 = y + 1 < h ? y + 1 : h - 1;
+                int x0 = x > 0 ? x - 1 : 0;
+                int x1 = x + 1 < w ? x + 1 : w - 1;
+                for (int ny = y0; ny <= y1; ny++) {
+                    int nRow = ny * w;
+                    for (int nx = x0; nx <= x1; nx++) {
+                        int nIdx = nRow + nx;
+                        if (fg[nIdx] == 2) {
+                            fg[nIdx] = 1;
+                            queue[tail++] = nIdx;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < n; i++) {
+                if (fg[i] == 2) fg[i] = 0;
+            }
+            return tail;
+        }
+
+        for (int i = 0; i < n; i++) {
+            if (fg[i] == 2) fg[i] = 1;
+        }
+        return keptFg;
+    }
+
+    /**
+     * Uses 4-connected border flood-fill to mark exterior background, then fills only
+     * enclosed interior holes whose area is at most 1.0% of the foreground mask area.
+     */
+    private static void fillSmallInteriorHoles(byte[] fg, int[] queue, int w, int h, int totalFg) {
+        int maxHoleArea = Math.round(totalFg * MAX_HOLE_RATIO);
+        if (maxHoleArea <= 0) {
+            return;
+        }
+
+        int n = w * h;
+        int head = 0;
+        int tail = 0;
+
+        // Seed exterior background along all 4 image edges.
+        for (int x = 0; x < w; x++) {
+            if (fg[x] == 0) {
+                fg[x] = 2;
+                queue[tail++] = x;
+            }
+            int bot = (h - 1) * w + x;
+            if (fg[bot] == 0) {
+                fg[bot] = 2;
+                queue[tail++] = bot;
+            }
+        }
+        for (int y = 1; y < h - 1; y++) {
+            int left = y * w;
+            if (fg[left] == 0) {
+                fg[left] = 2;
+                queue[tail++] = left;
+            }
+            int right = left + (w - 1);
+            if (fg[right] == 0) {
+                fg[right] = 2;
+                queue[tail++] = right;
+            }
+        }
+
+        // 4-connected BFS to mark all border-reachable background pixels as state 2.
+        while (head < tail) {
+            int idx = queue[head++];
+            int y = idx / w;
+            int x = idx - y * w;
+            if (x > 0 && fg[idx - 1] == 0) {
+                fg[idx - 1] = 2;
+                queue[tail++] = idx - 1;
+            }
+            if (x + 1 < w && fg[idx + 1] == 0) {
+                fg[idx + 1] = 2;
+                queue[tail++] = idx + 1;
+            }
+            if (y > 0 && fg[idx - w] == 0) {
+                fg[idx - w] = 2;
+                queue[tail++] = idx - w;
+            }
+            if (y + 1 < h && fg[idx + w] == 0) {
+                fg[idx + w] = 2;
+                queue[tail++] = idx + w;
+            }
+        }
+
+        // Remaining state-0 pixels are enclosed interior holes; fill only small ones.
+        for (int start = 0; start < n; start++) {
+            if (fg[start] != 0) continue;
+            head = 0;
+            tail = 0;
+            fg[start] = 3;
+            queue[tail++] = start;
+            while (head < tail) {
+                int idx = queue[head++];
+                int y = idx / w;
+                int x = idx - y * w;
+                if (x > 0 && fg[idx - 1] == 0) {
+                    fg[idx - 1] = 3;
+                    queue[tail++] = idx - 1;
+                }
+                if (x + 1 < w && fg[idx + 1] == 0) {
+                    fg[idx + 1] = 3;
+                    queue[tail++] = idx + 1;
+                }
+                if (y > 0 && fg[idx - w] == 0) {
+                    fg[idx - w] = 3;
+                    queue[tail++] = idx - w;
+                }
+                if (y + 1 < h && fg[idx + w] == 0) {
+                    fg[idx + w] = 3;
+                    queue[tail++] = idx + w;
+                }
+            }
+            if (tail <= maxHoleArea) {
+                for (int k = 0; k < tail; k++) {
+                    fg[queue[k]] = 1;
+                }
+            }
+        }
+
+        for (int i = 0; i < n; i++) {
+            if (fg[i] != 1) fg[i] = 0;
+        }
+    }
+
+    /**
+     * Gentle 1-pass separable 3x3 morphological closing (dilation followed by erosion).
+     * Bridges tiny 1-2px boundary cracks without thickening limbs or merging 3px+ gaps.
+     */
+    private static void closeMask3x3(byte[] fg, byte[] temp, int w, int h) {
+        // Horizontal 1x3 dilation: fg -> temp
+        for (int y = 0; y < h; y++) {
+            int row = y * w;
+            for (int x = 0; x < w; x++) {
+                int left = x > 0 ? x - 1 : 0;
+                int right = x + 1 < w ? x + 1 : w - 1;
+                temp[row + x] = (byte) ((fg[row + left] | fg[row + x] | fg[row + right]) != 0 ? 1 : 0);
+            }
+        }
+        // Vertical 3x1 dilation: temp -> fg
+        for (int y = 0; y < h; y++) {
+            int top = (y > 0 ? y - 1 : 0) * w;
+            int mid = y * w;
+            int bot = (y + 1 < h ? y + 1 : h - 1) * w;
+            for (int x = 0; x < w; x++) {
+                fg[mid + x] = (byte) ((temp[top + x] | temp[mid + x] | temp[bot + x]) != 0 ? 1 : 0);
+            }
+        }
+        // Horizontal 1x3 erosion: fg -> temp
+        for (int y = 0; y < h; y++) {
+            int row = y * w;
+            for (int x = 0; x < w; x++) {
+                int left = x > 0 ? x - 1 : 0;
+                int right = x + 1 < w ? x + 1 : w - 1;
+                temp[row + x] = (byte) ((fg[row + left] & fg[row + x] & fg[row + right]) != 0 ? 1 : 0);
+            }
+        }
+        // Vertical 3x1 erosion: temp -> fg
+        for (int y = 0; y < h; y++) {
+            int top = (y > 0 ? y - 1 : 0) * w;
+            int mid = y * w;
+            int bot = (y + 1 < h ? y + 1 : h - 1) * w;
+            for (int x = 0; x < w; x++) {
+                fg[mid + x] = (byte) ((temp[top + x] & temp[mid + x] & temp[bot + x]) != 0 ? 1 : 0);
+            }
+        }
+    }
+
+    private static boolean hasForegroundNeighbor8(byte[] fg, int x, int y, int w, int h) {
+        int y0 = y > 0 ? y - 1 : 0;
+        int y1 = y + 1 < h ? y + 1 : h - 1;
+        int x0 = x > 0 ? x - 1 : 0;
+        int x1 = x + 1 < w ? x + 1 : w - 1;
+        for (int ny = y0; ny <= y1; ny++) {
+            int nRow = ny * w;
+            for (int nx = x0; nx <= x1; nx++) {
+                if (fg[nRow + nx] != 0) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static void boxBlurAlpha(byte[] data, int w, int h, int radius) {
@@ -235,13 +549,37 @@ public final class MaskRefiner {
     }
 
     /**
+     * Generates smooth vector contour paths from the refined (unfeathered) alpha mask
+     * so marching ants stay aligned with CC filtering, hole-filling, closing, and options.
+     */
+    public static Path traceContourPath(float[] saliency, SegmentationOptions options,
+                                        float targetW, float targetH) {
+        if (saliency == null || targetW <= 0 || targetH <= 0) {
+            return new Path();
+        }
+        SegmentationOptions contourOpts = options != null ? options.copy() : new SegmentationOptions();
+        contourOpts.featherRadiusPx = 0;
+        byte[] alpha320 = buildAlphaMask320(saliency, contourOpts);
+
+        int g = CONTOUR_GRID;
+        int step = MAP_SIZE / g;
+        float[] grid = new float[g * g];
+        for (int y = 0; y < g; y++) {
+            int sy = y * step;
+            for (int x = 0; x < g; x++) {
+                grid[y * g + x] = (alpha320[sy * MAP_SIZE + (x * step)] & 0xFF) / 255.0f;
+            }
+        }
+        return traceContourFromGrid(grid, g, 0.5f, targetW, targetH);
+    }
+
+    /**
      * Generates smooth vector contour paths using Marching Squares on a 160x160 grid
      * scaled to (targetW, targetH) for 60fps marching-ants rendering.
      */
     public static Path traceContourPath(float[] saliency, float threshold, float targetW, float targetH) {
-        Path path = new Path();
         if (saliency == null || targetW <= 0 || targetH <= 0) {
-            return path;
+            return new Path();
         }
 
         int g = CONTOUR_GRID;
@@ -253,7 +591,12 @@ public final class MaskRefiner {
                 grid[y * g + x] = saliency[sy * MAP_SIZE + (x * step)];
             }
         }
+        return traceContourFromGrid(grid, g, threshold, targetW, targetH);
+    }
 
+    private static Path traceContourFromGrid(float[] grid, int g, float threshold,
+                                             float targetW, float targetH) {
+        Path path = new Path();
         float sx = targetW / (float) (g - 1);
         float sy = targetH / (float) (g - 1);
 

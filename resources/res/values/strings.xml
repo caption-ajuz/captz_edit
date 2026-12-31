@@ -465,6 +465,8 @@
     <string name="select_subject_cut">Cut</string>
     <string name="select_subject_paste">Paste</string>
     <string name="select_subject_feather">Feather: 0px</string>
+    <string name="select_subject_threshold">Thr: 42%</string>
+    <string name="select_subject_keep_all">Keep: All</string>
     <string name="select_subject_no_subject">No subject detected</string>
     <string name="z_rot">z rotation</string>
     <string name="malayalam_convert_short">മ⇄</string>

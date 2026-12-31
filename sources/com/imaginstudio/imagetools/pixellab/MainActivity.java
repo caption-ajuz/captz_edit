@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.app.ProgressDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -97,6 +98,7 @@ import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
@@ -707,9 +709,14 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             try {
                 Parcel parcelObtain = Parcel.obtain();
                 FileInputStream fileInputStreamOpenFileInput = openFileInput(string);
-                byte[] bArr = new byte[fileInputStreamOpenFileInput.available()];
-                fileInputStreamOpenFileInput.read(bArr);
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int read;
+                while ((read = fileInputStreamOpenFileInput.read(chunk)) != -1) {
+                    baos.write(chunk, 0, read);
+                }
                 fileInputStreamOpenFileInput.close();
+                byte[] bArr = baos.toByteArray();
                 parcelObtain.unmarshall(bArr, 0, bArr.length);
                 parcelObtain.setDataPosition(0);
                 bundle2 = parcelObtain.readBundle();
@@ -874,21 +881,30 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
             Log.d("PixelLabState", "saveState: saving state as is");
             return;
         }
-        deleteAppFiles();
         String randomString = commonFuncs.getRandomString(6);
         Parcel parcelObtain = Parcel.obtain();
         parcelObtain.writeBundle(bundle);
+        boolean saved = false;
         try {
             FileOutputStream fileOutputStreamOpenFileOutput = openFileOutput(randomString, 0);
             fileOutputStreamOpenFileOutput.write(parcelObtain.marshall());
             fileOutputStreamOpenFileOutput.flush();
             fileOutputStreamOpenFileOutput.close();
+            saved = true;
         } catch (Exception e) {
             e.printStackTrace();
         }
         parcelObtain.recycle();
-        bundle2.putString(PERSISTED_STATE, randomString);
-        Log.d("PixelLabState", "saveState: saved state as " + randomString);
+        if (saved) {
+            for (String str : fileList()) {
+                if (randomString.equals(str) || "select_subject".equals(str) || new File(getFilesDir(), str).isDirectory()) {
+                    continue;
+                }
+                deleteFile(str);
+            }
+            bundle2.putString(PERSISTED_STATE, randomString);
+            Log.d("PixelLabState", "saveState: saved state as " + randomString);
+        }
     }
 
     /* JADX INFO: Access modifiers changed from: private */
@@ -1570,7 +1586,11 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
 
     public void deleteAppFiles() {
         Log.d("PixelLabState", "deleteAppFiles");
+        File filesDir = getFilesDir();
         for (String str : fileList()) {
+            if ("select_subject".equals(str) || new File(filesDir, str).isDirectory()) {
+                continue;
+            }
             deleteFile(str);
         }
     }
@@ -2831,6 +2851,23 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         stopAutoSave();
         if (this.selectSubjectController != null) {
             this.selectSubjectController.destroy();
+        }
+    }
+
+    @Override // android.app.Activity, android.content.ComponentCallbacks2
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (this.selectSubjectController != null
+                && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            this.selectSubjectController.onMemoryPressure();
+        }
+    }
+
+    @Override // android.app.Activity, android.content.ComponentCallbacks
+    public void onLowMemory() {
+        super.onLowMemory();
+        if (this.selectSubjectController != null) {
+            this.selectSubjectController.onMemoryPressure();
         }
     }
 

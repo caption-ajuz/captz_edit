@@ -830,6 +830,34 @@ public class TextComponent extends AbstractComponent {
     /* JADX WARN: Code duplicated, block: B:63:0x0231  */
     /* JADX WARN: Code duplicated, block: B:65:0x0235  */
     @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isLayerLocked() {
+        return this.locked;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isHandleHit(CustomMotionEvent customMotionEvent) {
+        if (!this.isSelected || this.locked) {
+            return false;
+        }
+        updateHandlePos();
+        float relX = customMotionEvent.getRelX();
+        float relY = customMotionEvent.getRelY();
+        boolean inside = relX >= 0.0f && relX <= ((float) this.textWidth) && relY >= 0.0f && relY <= ((float) this.textHeight);
+        if (!this.isCurved && relY >= 0.0f && relY <= ((float) this.textHeight) && Math.abs(this.maxWidther.x - relX) <= getBigRadius() * 2) {
+            return true;
+        }
+        if (!this.isCurved && dist(relX, relY, this.resizer) <= getBigRadius() * 1.5f) {
+            return true;
+        }
+        return !inside && dist(relX, relY, this.rotator) <= getBigRadius() * 2;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isOpaqueAtLocalPoint(float relX, float relY) {
+        return relX >= 0.0f && relX <= ((float) this.textWidth) && relY >= 0.0f && relY <= ((float) this.textHeight);
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
     public boolean OnCustomTouchEvent(CustomMotionEvent customMotionEvent) {
         OnSelectEventListener onSelectEventListener;
         if (!this.locked && (!isHidden() || this.isSelected)) {

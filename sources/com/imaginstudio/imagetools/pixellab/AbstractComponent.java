@@ -56,6 +56,24 @@ public abstract class AbstractComponent extends View {
         return false;
     }
 
+    public boolean isLayerLocked() {
+        return false;
+    }
+
+    public boolean isHandleHit(CustomMotionEvent customMotionEvent) {
+        return false;
+    }
+
+    public boolean isOpaqueAtLocalPoint(float relX, float relY) {
+        return true;
+    }
+
+    public boolean isOpaqueAtCanvasPoint(float canvasX, float canvasY) {
+        float[] pt = new float[2];
+        CustomMotionEvent.transformPointToLocal(canvasX, canvasY, this, pt);
+        return isOpaqueAtLocalPoint(pt[0], pt[1]);
+    }
+
     public void setClipped(boolean z) {
         if (this.isClipped != z) {
             this.isClipped = z;

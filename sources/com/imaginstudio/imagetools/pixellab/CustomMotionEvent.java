@@ -43,35 +43,33 @@ public class CustomMotionEvent {
         return this.relY;
     }
 
-    public void updateWith(MotionEvent motionEvent, View view) {
-        this.rawX = motionEvent.getRawX();
-        this.rawY = motionEvent.getRawY();
-        this.action = motionEvent.getAction();
-        this.actionMasked = motionEvent.getActionMasked();
-        this.relX = motionEvent.getX() - view.getX();
-        this.relY = motionEvent.getY() - view.getY();
+    public static void transformPointToLocal(float x, float y, View view, float[] out) {
+        float lx = x - view.getX();
+        float ly = y - view.getY();
         double rotation = view.getRotation();
         if (rotation != 0.0d) {
-            Double.isNaN(rotation);
             double radians = Math.toRadians(-rotation);
             double dCos = Math.cos(radians);
             double dSin = Math.sin(radians);
             float pivotX = view.getPivotX();
             float pivotY = view.getPivotY();
-            float f = this.relX - pivotX;
-            float f2 = this.relY - pivotY;
-            double d = f;
-            Double.isNaN(d);
-            double d2 = f2;
-            Double.isNaN(d2);
-            double d3 = pivotX;
-            Double.isNaN(d3);
-            this.relX = (float) (((d * dCos) - (d2 * dSin)) + d3);
-            Double.isNaN(d);
-            Double.isNaN(d2);
-            double d4 = pivotY;
-            Double.isNaN(d4);
-            this.relY = (float) ((d * dSin) + (d2 * dCos) + d4);
+            double dx = lx - pivotX;
+            double dy = ly - pivotY;
+            lx = (float) (((dx * dCos) - (dy * dSin)) + pivotX);
+            ly = (float) ((dx * dSin) + (dy * dCos) + pivotY);
         }
+        out[0] = lx;
+        out[1] = ly;
+    }
+
+    public void updateWith(MotionEvent motionEvent, View view) {
+        this.rawX = motionEvent.getRawX();
+        this.rawY = motionEvent.getRawY();
+        this.action = motionEvent.getAction();
+        this.actionMasked = motionEvent.getActionMasked();
+        float[] pt = new float[2];
+        transformPointToLocal(motionEvent.getX(), motionEvent.getY(), view, pt);
+        this.relX = pt[0];
+        this.relY = pt[1];
     }
 }

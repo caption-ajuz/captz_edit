@@ -19,4 +19,15 @@
         android:layout_height="18dp"
         android:layout_marginRight="5dp"
         android:src="@drawable/object_delete_18"/>
+    <TextView
+        android:textSize="12sp"
+        android:textColor="#ccffffff"
+        android:gravity="center"
+        android:layout_gravity="end|center_vertical"
+        android:id="@+id/section_arrow"
+        android:visibility="gone"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginRight="10dp"
+        android:text="▸"/>
 </FrameLayout>

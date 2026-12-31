@@ -24,11 +24,17 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /* JADX INFO: loaded from: classes.dex */
 class fontListAdapter extends ArrayAdapter<fontItem> implements PinnedSectionListView.PinnedSectionListAdapter, Filterable {
     private int adapter_section;
+    private final List<fontItem> allBuiltInItems = new ArrayList();
+    private boolean builtInHasActualItems = false;
     OnContentChangeListener changeListener;
+    private final Set<String> expandedCategories = new HashSet();
     boolean hasActualItems;
     private AdapterCallback mAdapterCallback;
 
@@ -192,6 +198,9 @@ class fontListAdapter extends ArrayAdapter<fontItem> implements PinnedSectionLis
             return;
         }
         this.adapter_section = 0;
+        this.allBuiltInItems.clear();
+        this.expandedCategories.clear();
+        this.builtInHasActualItems = false;
         AssetManager assets = getContext().getAssets();
         try {
             BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(assets.open("fonts/list")));
@@ -219,7 +228,7 @@ class fontListAdapter extends ArrayAdapter<fontItem> implements PinnedSectionLis
                     int i8 = i5 + 1;
                     fontitem8.listPosition = i5;
                     fontitem8.sectionPosition = i6;
-                    add(fontitem8);
+                    this.allBuiltInItems.add(fontitem8);
                     int length2 = list3.length;
                     int i9 = 0;
                     while (i9 < length2) {
@@ -241,8 +250,8 @@ class fontListAdapter extends ArrayAdapter<fontItem> implements PinnedSectionLis
                         fontitem9.sectionPosition = i6;
                         int i11 = i8 + 1;
                         fontitem9.listPosition = i8;
-                        add(fontitem9);
-                        this.hasActualItems = true;
+                        this.allBuiltInItems.add(fontitem9);
+                        this.builtInHasActualItems = true;
                         i9++;
                         i8 = i11;
                         length2 = i10;
@@ -255,9 +264,41 @@ class fontListAdapter extends ArrayAdapter<fontItem> implements PinnedSectionLis
                     i5 = i8;
                 }
             }
+            rebuildBuiltInList();
         } catch (IOException e) {
             e.printStackTrace();
         }
+    }
+
+    private void rebuildBuiltInList() {
+        super.clear();
+        this.hasActualItems = this.builtInHasActualItems;
+        String currentCategory = null;
+        int visiblePos = 0;
+        for (fontItem item : this.allBuiltInItems) {
+            if (item.type == 1) {
+                currentCategory = item.category_name;
+                item.listPosition = visiblePos++;
+                add(item);
+            } else if (currentCategory != null && this.expandedCategories.contains(currentCategory)) {
+                item.listPosition = visiblePos++;
+                add(item);
+            }
+        }
+        notifyDataSetChanged();
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public void toggleCategory(String categoryName) {
+        if (categoryName == null) {
+            return;
+        }
+        if (this.expandedCategories.contains(categoryName)) {
+            this.expandedCategories.remove(categoryName);
+        } else {
+            this.expandedCategories.add(categoryName);
+        }
+        rebuildBuiltInList();
     }
 
     @Override // android.widget.BaseAdapter, android.widget.Adapter
@@ -288,6 +329,26 @@ class fontListAdapter extends ArrayAdapter<fontItem> implements PinnedSectionLis
                         fontListAdapter.this.removeSection(item);
                     }
                 });
+            }
+            TextView arrowView = (TextView) view.findViewById(R.id.section_arrow);
+            if (arrowView != null) {
+                if (this.adapter_section == 0) {
+                    arrowView.setVisibility(0);
+                    arrowView.setText(this.expandedCategories.contains(item.category_name) ? "\u25be" : "\u25b8");
+                } else {
+                    arrowView.setVisibility(8);
+                }
+            }
+            if (this.adapter_section == 0) {
+                view.setOnClickListener(new View.OnClickListener() {
+                    @Override
+                    public void onClick(View view2) {
+                        fontListAdapter.this.toggleCategory(item.category_name);
+                    }
+                });
+            } else {
+                view.setOnClickListener(null);
+                view.setClickable(false);
             }
         } else if (item.type == 0) {
             TextView textView = (TextView) view.findViewById(R.id.tvName);

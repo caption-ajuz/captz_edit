@@ -598,14 +598,49 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
 
     private int passEventToAll(MotionEvent motionEvent) {
         CustomMotionEvent customMotionEvent = new CustomMotionEvent();
-        for (int childCount = getChildCount() - 1; childCount >= 0; childCount--) {
+        int count = getChildCount();
+        // Pass 1: Selected-layer resize/rotate handles always win, even under an opaque upper layer.
+        for (int childCount = count - 1; childCount >= 0; childCount--) {
+            View child = getChildAt(childCount);
+            if (child instanceof AbstractComponent && child.isSelected()) {
+                AbstractComponent comp = (AbstractComponent) child;
+                if (!comp.isLayerLocked()) {
+                    customMotionEvent.updateWith(motionEvent, child);
+                    if (comp.isHandleHit(customMotionEvent) && comp.OnCustomTouchEvent(customMotionEvent)) {
+                        return childCount;
+                    }
+                }
+            }
+        }
+        // Pass 2: Topmost visible, unlocked layer with an opaque pixel at this touch point.
+        // Clipped layers only accept hits where their base layer is also opaque.
+        float canvasX = motionEvent.getX();
+        float canvasY = motionEvent.getY();
+        for (int childCount = count - 1; childCount >= 0; childCount--) {
             View child = getChildAt(childCount);
             if (child instanceof AbstractComponent) {
                 if (ClippingRelationshipEngine.isEffectivelyHidden(this, childCount) && !child.isSelected()) {
                     continue;
                 }
+                AbstractComponent comp = (AbstractComponent) child;
+                if (comp.isLayerLocked()) {
+                    continue;
+                }
                 customMotionEvent.updateWith(motionEvent, child);
-                if (((AbstractComponent) child).OnCustomTouchEvent(customMotionEvent)) {
+                if (!comp.isOpaqueAtLocalPoint(customMotionEvent.getRelX(), customMotionEvent.getRelY())) {
+                    continue;
+                }
+                if (ClippingRelationshipEngine.isClippedView(child)) {
+                    int baseIdx = ClippingRelationshipEngine.getBaseIndex(this, childCount);
+                    if (baseIdx >= 0 && baseIdx != childCount) {
+                        View baseView = getChildAt(baseIdx);
+                        if (baseView instanceof AbstractComponent
+                                && !((AbstractComponent) baseView).isOpaqueAtCanvasPoint(canvasX, canvasY)) {
+                            continue;
+                        }
+                    }
+                }
+                if (comp.OnCustomTouchEvent(customMotionEvent)) {
                     return childCount;
                 }
             }

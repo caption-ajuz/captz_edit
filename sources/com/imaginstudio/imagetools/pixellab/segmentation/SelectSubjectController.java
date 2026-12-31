@@ -19,6 +19,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -29,15 +31,21 @@ import java.util.concurrent.Executors;
 public class SelectSubjectController {
     private static final int MAX_CACHED_CUTOUTS = 12;
     private static final int[] FEATHER_STEPS = new int[]{0, 3, 6};
+    private static final float[] THRESHOLD_STEPS = new float[]{0.32f, 0.42f, 0.55f};
+    private static final int DEFAULT_THRESHOLD_INDEX = 1;
 
     private final MainActivity activity;
     private final SelectionOverlayView overlayView;
     private final View progressPill;
     private final View floatPanel;
+    private final View refineDivider;
+    private final View refineRow;
     private final TextView btnCopy;
     private final TextView btnCut;
     private final TextView btnPaste;
     private final TextView btnFeather;
+    private final TextView btnThreshold;
+    private final TextView btnKeepMain;
     private final View btnClose;
 
     private final SubjectSegmenter segmenter;
@@ -58,6 +66,7 @@ public class SelectSubjectController {
     private float copiedViewX = 0f;
     private float copiedViewY = 0f;
     private int featherStepIndex = 0;
+    private int thresholdStepIndex = DEFAULT_THRESHOLD_INDEX;
     private volatile boolean isBusy = false;
 
     public SelectSubjectController(MainActivity activity, FrameLayout workingArea) {
@@ -67,13 +76,20 @@ public class SelectSubjectController {
 
         this.progressPill = activity.findViewById(R.id.selection_progress_pill);
         this.floatPanel = activity.findViewById(R.id.selection_float_panel);
+        this.refineDivider = activity.findViewById(R.id.selection_refine_divider);
+        this.refineRow = activity.findViewById(R.id.selection_refine_row);
         this.btnCopy = (TextView) activity.findViewById(R.id.selection_btn_copy);
         this.btnCut = (TextView) activity.findViewById(R.id.selection_btn_cut);
         this.btnPaste = (TextView) activity.findViewById(R.id.selection_btn_paste);
         this.btnFeather = (TextView) activity.findViewById(R.id.selection_btn_feather);
+        this.btnThreshold = (TextView) activity.findViewById(R.id.selection_btn_threshold);
+        this.btnKeepMain = (TextView) activity.findViewById(R.id.selection_btn_keep_main);
         this.btnClose = activity.findViewById(R.id.selection_btn_close);
 
-        this.segmenter = OnnxU2NetSegmenter.getInstance(activity);
+        this.options.threshold = THRESHOLD_STEPS[this.thresholdStepIndex];
+        updateRefinementLabels();
+
+        this.segmenter = SmartSubjectSegmenter.getInstance(activity);
         this.segmenter.warmUpAsync();
 
         bindActions();
@@ -109,6 +125,22 @@ public class SelectSubjectController {
                 @Override
                 public void onClick(View v) {
                     cycleFeather();
+                }
+            });
+        }
+        if (this.btnThreshold != null) {
+            this.btnThreshold.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    cycleThreshold();
+                }
+            });
+        }
+        if (this.btnKeepMain != null) {
+            this.btnKeepMain.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    toggleKeepMain();
                 }
             });
         }
@@ -231,12 +263,38 @@ public class SelectSubjectController {
     private void cycleFeather() {
         if (this.currentResult == null || this.isBusy) return;
         this.featherStepIndex = (this.featherStepIndex + 1) % FEATHER_STEPS.length;
-        int radius = FEATHER_STEPS[this.featherStepIndex];
-        this.options.featherRadiusPx = radius;
-        if (this.btnFeather != null) {
-            this.btnFeather.setText("Feather: " + radius + "px");
-        }
+        this.options.featherRadiusPx = FEATHER_STEPS[this.featherStepIndex];
+        updateRefinementLabels();
         this.overlayView.updateRefinement(this.currentResult, this.options);
+    }
+
+    private void cycleThreshold() {
+        if (this.currentResult == null || this.isBusy) return;
+        this.thresholdStepIndex = (this.thresholdStepIndex + 1) % THRESHOLD_STEPS.length;
+        this.options.threshold = THRESHOLD_STEPS[this.thresholdStepIndex];
+        updateRefinementLabels();
+        this.overlayView.updateRefinement(this.currentResult, this.options);
+    }
+
+    private void toggleKeepMain() {
+        if (this.currentResult == null || this.isBusy) return;
+        this.options.keepMainOnly = !this.options.keepMainOnly;
+        updateRefinementLabels();
+        this.overlayView.updateRefinement(this.currentResult, this.options);
+    }
+
+    private void updateRefinementLabels() {
+        if (this.btnFeather != null) {
+            this.btnFeather.setText("Feather: " + this.options.featherRadiusPx + "px");
+        }
+        if (this.btnThreshold != null) {
+            int pct = Math.round(this.options.threshold * 100.0f);
+            this.btnThreshold.setText("Thr: " + pct + "%");
+        }
+        if (this.btnKeepMain != null) {
+            this.btnKeepMain.setText(this.options.keepMainOnly ? "Keep: Main" : "Keep: All");
+            this.btnKeepMain.setTextColor(this.options.keepMainOnly ? 0xFF27CFFA : 0xCCFFFFFF);
+        }
     }
 
     private void performCopy() {
@@ -246,6 +304,7 @@ public class SelectSubjectController {
         final Bitmap src = this.currentSourceBitmap;
         final SegmentationResult res = this.currentResult;
         final SegmentationOptions opts = this.options.copy();
+        final Set<String> protectedPaths = collectReferencedCutoutPaths();
 
         this.worker.execute(new Runnable() {
             @Override
@@ -258,7 +317,7 @@ public class SelectSubjectController {
                         postFailure();
                         return;
                     }
-                    final String path = saveBitmapToCache(extracted, "subject_");
+                    final String path = saveBitmapToCache(extracted, "subject_", protectedPaths);
                     final float scaleX = SelectSubjectController.this.targetWidth / (float) src.getWidth();
                     final float scaleY = SelectSubjectController.this.targetHeight / (float) src.getHeight();
                     final float viewX = SelectSubjectController.this.targetLeft + bounds.left * scaleX;
@@ -300,6 +359,7 @@ public class SelectSubjectController {
         final SegmentationOptions opts = this.options.copy();
         final boolean isBg = this.currentIsBackground;
         final String shapeRef = this.currentShapeRef;
+        final Set<String> protectedPaths = collectReferencedCutoutPaths();
 
         this.worker.execute(new Runnable() {
             @Override
@@ -314,8 +374,8 @@ public class SelectSubjectController {
                         postFailure();
                         return;
                     }
-                    final String copyPath = saveBitmapToCache(extracted, "subject_");
-                    final String cutPath = saveBitmapToCache(punched, "cut_");
+                    final String copyPath = saveBitmapToCache(extracted, "subject_", protectedPaths);
+                    final String cutPath = saveBitmapToCache(punched, "cut_", protectedPaths);
 
                     final float scaleX = SelectSubjectController.this.targetWidth / (float) src.getWidth();
                     final float scaleY = SelectSubjectController.this.targetHeight / (float) src.getHeight();
@@ -389,11 +449,37 @@ public class SelectSubjectController {
     }
 
     public void clearSelection() {
+        clearSelectionInternal(true);
+    }
+
+    private void clearSelectionInternal(boolean releaseSessionAsync) {
         this.overlayView.hide();
         if (this.floatPanel != null) {
             this.floatPanel.setVisibility(View.GONE);
         }
         clearSelectionStateOnly();
+        if (releaseSessionAsync) {
+            releaseSegmenterAsync();
+        }
+    }
+
+    public void onMemoryPressure() {
+        releaseSegmenterAsync();
+    }
+
+    private void releaseSegmenterAsync() {
+        if (this.worker.isShutdown()) {
+            return;
+        }
+        try {
+            this.worker.execute(new Runnable() {
+                @Override
+                public void run() {
+                    SelectSubjectController.this.segmenter.release();
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     private void clearSelectionStateOnly() {
@@ -411,7 +497,11 @@ public class SelectSubjectController {
         int vis = visible ? View.VISIBLE : View.GONE;
         if (this.btnCopy != null) this.btnCopy.setVisibility(vis);
         if (this.btnCut != null) this.btnCut.setVisibility(vis);
+        if (this.refineDivider != null) this.refineDivider.setVisibility(vis);
+        if (this.refineRow != null) this.refineRow.setVisibility(vis);
         if (this.btnFeather != null) this.btnFeather.setVisibility(vis);
+        if (this.btnThreshold != null) this.btnThreshold.setVisibility(vis);
+        if (this.btnKeepMain != null) this.btnKeepMain.setVisibility(vis);
     }
 
     private void showPasteOnlyBar() {
@@ -448,12 +538,14 @@ public class SelectSubjectController {
         });
     }
 
-    private String saveBitmapToCache(Bitmap bmp, String prefix) throws Exception {
-        File dir = new File(this.activity.getCacheDir(), "select_subject");
+    private String saveBitmapToCache(Bitmap bmp, String prefix, Set<String> protectedPaths) throws Exception {
+        // Store cutouts in filesDir/select_subject (not cacheDir) so Android cache eviction
+        // and trimCache() never drop active layers; deleteAppFiles() skips directories.
+        File dir = new File(this.activity.getFilesDir(), "select_subject");
         if (!dir.exists()) {
             dir.mkdirs();
         }
-        pruneOldCacheFiles(dir);
+        pruneOldCacheFiles(dir, protectedPaths);
         File out = new File(dir, prefix + System.currentTimeMillis() + ".png");
         FileOutputStream fos = new FileOutputStream(out);
         try {
@@ -465,7 +557,31 @@ public class SelectSubjectController {
         return out.getAbsolutePath();
     }
 
-    private void pruneOldCacheFiles(File dir) {
+    private Set<String> collectReferencedCutoutPaths() {
+        Set<String> refs = new HashSet<String>();
+        if (this.copiedSubjectPath != null) {
+            refs.add(this.copiedSubjectPath);
+        }
+        if (this.activity.usedImage != null && this.activity.usedImage.getImageSource() != null) {
+            String bgPath = this.activity.usedImage.getImageSource().getPath();
+            if (bgPath != null) {
+                refs.add(bgPath);
+            }
+        }
+        if (this.activity.textContain != null && this.activity.textContain.shapes != null) {
+            for (ShapeComponent shape : this.activity.textContain.shapes.values()) {
+                if (shape != null && shape.getImageSource() != null) {
+                    String path = shape.getImageSource().getPath();
+                    if (path != null) {
+                        refs.add(path);
+                    }
+                }
+            }
+        }
+        return refs;
+    }
+
+    private void pruneOldCacheFiles(File dir, Set<String> protectedPaths) {
         File[] files = dir.listFiles();
         if (files == null || files.length <= MAX_CACHED_CUTOUTS) return;
         Arrays.sort(files, new Comparator<File>() {
@@ -474,17 +590,21 @@ public class SelectSubjectController {
                 return Long.compare(a.lastModified(), b.lastModified());
             }
         });
-        int toDelete = files.length - MAX_CACHED_CUTOUTS;
-        for (int i = 0; i < toDelete; i++) {
-            if (this.copiedSubjectPath != null && files[i].getAbsolutePath().equals(this.copiedSubjectPath)) {
+        int remaining = files.length;
+        for (int i = 0; i < files.length && remaining > MAX_CACHED_CUTOUTS; i++) {
+            String path = files[i].getAbsolutePath();
+            if (protectedPaths != null && protectedPaths.contains(path)) {
                 continue;
             }
-            files[i].delete();
+            if (files[i].delete()) {
+                remaining--;
+            }
         }
     }
 
     public void destroy() {
-        clearSelection();
+        clearSelectionInternal(false);
         this.worker.shutdownNow();
+        this.segmenter.release();
     }
 }

@@ -2,6 +2,8 @@ package com.imaginstudio.imagetools.pixellab.ShapeObject;
 
 import android.os.Bundle;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 
@@ -14,9 +16,25 @@ public class BmpPathMasks {
 
     public BmpPathMasks(Bundle bundle) {
         this.masks.clear();
-        Iterator<String> it = bundle.keySet().iterator();
-        while (it.hasNext()) {
-            this.masks.add(new EraserMask(bundle.getBundle(it.next())));
+        if (bundle == null) {
+            return;
+        }
+        ArrayList<String> keys = new ArrayList<String>(bundle.keySet());
+        Collections.sort(keys, new Comparator<String>() {
+            @Override
+            public int compare(String a, String b) {
+                try {
+                    return Integer.compare(Integer.parseInt(a), Integer.parseInt(b));
+                } catch (NumberFormatException ignored) {
+                    return a.compareTo(b);
+                }
+            }
+        });
+        for (String key : keys) {
+            Bundle item = bundle.getBundle(key);
+            if (item != null) {
+                this.masks.add(new EraserMask(item));
+            }
         }
     }
 
