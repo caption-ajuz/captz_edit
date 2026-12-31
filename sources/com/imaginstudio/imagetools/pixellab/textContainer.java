@@ -3,7 +3,11 @@ package com.imaginstudio.imagetools.pixellab;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
 import android.graphics.PointF;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Bundle;
@@ -37,8 +41,303 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     public Map<Integer, TextComponent> texts;
     int touchDownId;
     public boolean willResize;
+    private boolean renderModeActive = false;
+    private final Paint clipLayerPaint = new Paint();
+    private final RectF tmpBaseBounds = new RectF();
+    private final RectF tmpClipBounds = new RectF();
+    private final RectF tmpIntersect = new RectF();
+    private final Rect tmpCanvasClip = new Rect();
+    private final RectF tmpLocalBounds = new RectF();
     static SecureRandom rnd = new SecureRandom();
     static final int abLength = 62;
+
+    /**
+     * Hybrid Clipping Relationship Engine enforcing Photoshop-style group rules
+     * over flat {@code isClipped} flags stored on each layer component.
+     */
+    public static class ClippingRelationshipEngine {
+        public static boolean isClippedView(View view) {
+            return (view instanceof AbstractComponent) && ((AbstractComponent) view).isClipped;
+        }
+
+        public static boolean isHiddenView(View view) {
+            return (view instanceof AbstractComponent) && ((AbstractComponent) view).isLayerHidden();
+        }
+
+        public static boolean hasAnyClipping(textContainer container) {
+            if (container == null) {
+                return false;
+            }
+            int count = container.getChildCount();
+            for (int i = 1; i < count; i++) {
+                if (isClippedView(container.getChildAt(i))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Returns the nearest layer index at or below {@code idx} with {@code isClipped == false}.
+         */
+        public static int getBaseIndex(textContainer container, int idx) {
+            if (container == null) {
+                return -1;
+            }
+            int count = container.getChildCount();
+            if (idx < 0 || idx >= count) {
+                return -1;
+            }
+            for (int i = idx; i >= 0; i--) {
+                if (!isClippedView(container.getChildAt(i))) {
+                    return i;
+                }
+            }
+            return 0;
+        }
+
+        /**
+         * Returns inclusive range {@code [baseIdx, lastContiguousClippedIdx]} for the clipping group.
+         */
+        public static int[] getClippedGroupRange(textContainer container, int baseIdx) {
+            if (container == null) {
+                return null;
+            }
+            int count = container.getChildCount();
+            if (baseIdx < 0 || baseIdx >= count) {
+                return null;
+            }
+            int resolvedBase = isClippedView(container.getChildAt(baseIdx)) ? getBaseIndex(container, baseIdx) : baseIdx;
+            if (resolvedBase < 0) {
+                return null;
+            }
+            int end = resolvedBase;
+            while (end + 1 < count && isClippedView(container.getChildAt(end + 1))) {
+                end++;
+            }
+            return new int[]{resolvedBase, end};
+        }
+
+        public static boolean isBaseWithClipped(textContainer container, int idx) {
+            if (container == null) {
+                return false;
+            }
+            int count = container.getChildCount();
+            return idx >= 0 && idx + 1 < count && !isClippedView(container.getChildAt(idx)) && isClippedView(container.getChildAt(idx + 1));
+        }
+
+        /**
+         * Hiding a Base Layer hides its entire clipped group; hiding a single clipped layer hides only that layer.
+         */
+        public static boolean isEffectivelyHidden(textContainer container, int idx) {
+            if (container == null || idx < 0 || idx >= container.getChildCount()) {
+                return true;
+            }
+            if (isHiddenView(container.getChildAt(idx))) {
+                return true;
+            }
+            if (isClippedView(container.getChildAt(idx))) {
+                int baseIdx = getBaseIndex(container, idx);
+                if (baseIdx >= 0 && isHiddenView(container.getChildAt(baseIdx))) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Enforces core invariant: bottom-most layer (index 0) can never be clipped.
+         */
+        public static void enforceInvariants(textContainer container) {
+            if (container == null || container.getChildCount() == 0) {
+                return;
+            }
+            View bottom = container.getChildAt(0);
+            if (bottom instanceof AbstractComponent) {
+                ((AbstractComponent) bottom).isClipped = false;
+            }
+        }
+
+        public static ArrayList<AbstractComponent> collectDirectClippedChildren(textContainer container, int baseIdx) {
+            ArrayList<AbstractComponent> list = new ArrayList<>();
+            if (container == null || baseIdx < 0 || baseIdx >= container.getChildCount()) {
+                return list;
+            }
+            if (isClippedView(container.getChildAt(baseIdx))) {
+                return list;
+            }
+            int count = container.getChildCount();
+            for (int i = baseIdx + 1; i < count; i++) {
+                View child = container.getChildAt(i);
+                if (!isClippedView(child)) {
+                    break;
+                }
+                list.add((AbstractComponent) child);
+            }
+            return list;
+        }
+
+        private static int snapOutsideGroup(ArrayList<View> list, int pos, boolean movingUp) {
+            if (pos <= 0 || pos >= list.size() || !isClippedView(list.get(pos))) {
+                return pos;
+            }
+            int gStart = pos;
+            while (gStart > 0 && isClippedView(list.get(gStart))) {
+                gStart--;
+            }
+            int gEnd = pos;
+            while (gEnd + 1 < list.size() && isClippedView(list.get(gEnd + 1))) {
+                gEnd++;
+            }
+            int distBelow = pos - gStart;
+            int distAbove = (gEnd + 1) - pos;
+            if (distBelow < distAbove) {
+                return gStart;
+            }
+            if (distAbove < distBelow) {
+                return gEnd + 1;
+            }
+            return movingUp ? (gEnd + 1) : gStart;
+        }
+
+        /**
+         * Reorders a single clipped layer or a base layer (with its entire contiguous clipped group)
+         * while preventing group splitting and auto-releasing invalid clips.
+         */
+        public static void moveLayerOrGroup(textContainer container, View movedView, int requestedIndex, boolean recordHistory) {
+            if (container == null || movedView == null) {
+                return;
+            }
+            int count = container.getChildCount();
+            if (count <= 1) {
+                enforceInvariants(container);
+                return;
+            }
+            int fromIdx = container.indexOfChild(movedView);
+            if (fromIdx < 0) {
+                return;
+            }
+            int clampedReq = Math.max(0, Math.min(count - 1, requestedIndex));
+
+            ArrayList<View> all = new ArrayList<>(count);
+            for (int i = 0; i < count; i++) {
+                all.add(container.getChildAt(i));
+            }
+
+            ArrayList<View> result = new ArrayList<>(count);
+            boolean movedIsClipped = isClippedView(movedView);
+            boolean releasedByMove = false;
+            Bundle preReleaseBundle = null;
+
+            if (movedIsClipped) {
+                int baseIdx = getBaseIndex(container, fromIdx);
+                View baseView = container.getChildAt(baseIdx);
+                ArrayList<View> remaining = new ArrayList<>(all);
+                remaining.remove(fromIdx);
+
+                int newBaseIdx = remaining.indexOf(baseView);
+                int newEndIdx = newBaseIdx;
+                while (newEndIdx + 1 < remaining.size() && isClippedView(remaining.get(newEndIdx + 1))) {
+                    newEndIdx++;
+                }
+
+                int insertPos = Math.max(0, Math.min(remaining.size(), clampedReq));
+                boolean staysInOwnGroup = newBaseIdx >= 0 && insertPos >= newBaseIdx + 1 && insertPos <= newEndIdx + 1;
+                if (!staysInOwnGroup || insertPos == 0) {
+                    releasedByMove = true;
+                    if (recordHistory && movedView instanceof AbstractComponent) {
+                        preReleaseBundle = saveComponentBundle(movedView);
+                    }
+                    insertPos = snapOutsideGroup(remaining, insertPos, clampedReq > fromIdx);
+                }
+
+                result.addAll(remaining);
+                result.add(insertPos, movedView);
+            } else {
+                int[] range = getClippedGroupRange(container, fromIdx);
+                int groupStart = range[0];
+                int groupEnd = range[1];
+                int groupSize = (groupEnd - groupStart) + 1;
+
+                ArrayList<View> block = new ArrayList<>(groupSize);
+                ArrayList<View> remaining = new ArrayList<>(count - groupSize);
+                for (int i = 0; i < count; i++) {
+                    if (i >= groupStart && i <= groupEnd) {
+                        block.add(all.get(i));
+                    } else {
+                        remaining.add(all.get(i));
+                    }
+                }
+
+                int rawPos = clampedReq > groupStart ? ((clampedReq - groupSize) + 1) : clampedReq;
+                int insertPos = Math.max(0, Math.min(remaining.size(), rawPos));
+                insertPos = snapOutsideGroup(remaining, insertPos, clampedReq > groupStart);
+
+                result.addAll(remaining);
+                result.addAll(insertPos, block);
+            }
+
+            if (releasedByMove && movedView instanceof AbstractComponent) {
+                if (preReleaseBundle != null && container.mSelectionListener != null) {
+                    if (movedView instanceof TextComponent) {
+                        container.mSelectionListener.onTextGeometryChanged(preReleaseBundle, ((TextComponent) movedView).reference);
+                    } else if (movedView instanceof ShapeComponent) {
+                        container.mSelectionListener.onShapeGeometryChanged(preReleaseBundle, ((ShapeComponent) movedView).reference);
+                    }
+                }
+                ((AbstractComponent) movedView).isClipped = false;
+            }
+
+            boolean orderChanged = false;
+            for (int i = 0; i < count; i++) {
+                if (result.get(i) != all.get(i)) {
+                    orderChanged = true;
+                    break;
+                }
+            }
+
+            if (recordHistory && orderChanged && container.mSelectionListener != null) {
+                String ref = getComponentReference(movedView);
+                if (ref != null) {
+                    container.mSelectionListener.onObjectZChanged(ref, fromIdx);
+                }
+            }
+
+            if (orderChanged) {
+                for (int i = count - 1; i >= 0; i--) {
+                    container.detachViewFromParent(i);
+                }
+                for (int i = 0; i < count; i++) {
+                    View v = result.get(i);
+                    container.attachViewToParent(v, i, v.getLayoutParams());
+                }
+            }
+
+            enforceInvariants(container);
+            container.invalidate();
+            container.notifyLayersOrderChanged();
+        }
+    }
+
+    private static Bundle saveComponentBundle(View view) {
+        if (view instanceof TextComponent) {
+            return ((TextComponent) view).saveToBundle();
+        }
+        if (view instanceof ShapeComponent) {
+            return ((ShapeComponent) view).saveToBundle();
+        }
+        return null;
+    }
+
+    private static String getComponentReference(View view) {
+        if (view instanceof TextComponent) {
+            return ((TextComponent) view).reference;
+        }
+        if (view instanceof ShapeComponent) {
+            return ((ShapeComponent) view).reference;
+        }
+        return null;
+    }
 
     public interface OnLayersListener {
         void objectCountChanged();
@@ -91,6 +390,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         setClipChildren(false);
         setLayerType(0, null);
         setDrawingCacheEnabled(true);
+        this.clipLayerPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_ATOP));
     }
 
     private void clickedNothing() {
@@ -180,12 +480,204 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     private int passEventToAll(MotionEvent motionEvent) {
         CustomMotionEvent customMotionEvent = new CustomMotionEvent();
         for (int childCount = getChildCount() - 1; childCount >= 0; childCount--) {
-            customMotionEvent.updateWith(motionEvent, getChildAt(childCount));
-            if (((AbstractComponent) getChildAt(childCount)).OnCustomTouchEvent(customMotionEvent)) {
-                return childCount;
+            View child = getChildAt(childCount);
+            if (child instanceof AbstractComponent) {
+                if (ClippingRelationshipEngine.isEffectivelyHidden(this, childCount) && !child.isSelected()) {
+                    continue;
+                }
+                customMotionEvent.updateWith(motionEvent, child);
+                if (((AbstractComponent) child).OnCustomTouchEvent(customMotionEvent)) {
+                    return childCount;
+                }
             }
         }
         return -1;
+    }
+
+    private void computeTransformedBounds(View view, boolean includeOuterShadow, RectF out) {
+        if (view instanceof AbstractComponent) {
+            ((AbstractComponent) view).getLocalRenderBounds(this.tmpLocalBounds, includeOuterShadow);
+        } else {
+            this.tmpLocalBounds.set(0.0f, 0.0f, view.getWidth(), view.getHeight());
+        }
+        out.set(this.tmpLocalBounds);
+        Matrix m = view.getMatrix();
+        if (m != null && !m.isIdentity()) {
+            m.mapRect(out);
+        }
+        out.offset(view.getLeft(), view.getTop());
+        out.inset(-2.0f, -2.0f);
+    }
+
+    private void drawSelectionOverlayForChild(Canvas canvas, View view) {
+        if (!(view instanceof AbstractComponent) || !view.isSelected()) {
+            return;
+        }
+        int save = canvas.save();
+        canvas.translate(view.getLeft(), view.getTop());
+        Matrix m = view.getMatrix();
+        if (m != null && !m.isIdentity()) {
+            canvas.concat(m);
+        }
+        ((AbstractComponent) view).drawSelectionOverlay(canvas);
+        canvas.restoreToCount(save);
+    }
+
+    @Override // android.view.ViewGroup
+    protected void dispatchDraw(Canvas canvas) {
+        int count = getChildCount();
+        if (count == 0 || !ClippingRelationshipEngine.hasAnyClipping(this)) {
+            super.dispatchDraw(canvas);
+            return;
+        }
+        if (!canvas.getClipBounds(this.tmpCanvasClip)) {
+            return;
+        }
+        float clipLeft = this.tmpCanvasClip.left;
+        float clipTop = this.tmpCanvasClip.top;
+        float clipRight = this.tmpCanvasClip.right;
+        float clipBottom = this.tmpCanvasClip.bottom;
+        long drawingTime = getDrawingTime();
+
+        int i = 0;
+        while (i < count) {
+            int[] range = ClippingRelationshipEngine.getClippedGroupRange(this, i);
+            int baseIdx = range[0];
+            int endIdx = range[1];
+            View baseView = getChildAt(baseIdx);
+            boolean baseHidden = ClippingRelationshipEngine.isHiddenView(baseView);
+
+            if (endIdx == baseIdx) {
+                // Fast path: standalone unclipped layer (zero extra saveLayer calls)
+                if (!baseHidden || (!this.renderModeActive && (baseView instanceof TextComponent) && baseView.isSelected())) {
+                    drawChild(canvas, baseView, drawingTime);
+                }
+                i = endIdx + 1;
+                continue;
+            }
+
+            if (baseHidden) {
+                // Hiding a Base Layer hides its entire clipped group on canvas
+                if (!this.renderModeActive && (baseView instanceof TextComponent) && baseView.isSelected()) {
+                    drawChild(canvas, baseView, drawingTime);
+                }
+                i = endIdx + 1;
+                continue;
+            }
+
+            boolean hasVisibleClipped = false;
+            for (int c = baseIdx + 1; c <= endIdx; c++) {
+                if (!ClippingRelationshipEngine.isHiddenView(getChildAt(c))) {
+                    hasVisibleClipped = true;
+                    break;
+                }
+            }
+            if (!hasVisibleClipped) {
+                // Fast path: no visible clipped layers above this base (zero extra saveLayer calls)
+                drawChild(canvas, baseView, drawingTime);
+                i = endIdx + 1;
+                continue;
+            }
+
+            AbstractComponent baseComp = baseView instanceof AbstractComponent ? (AbstractComponent) baseView : null;
+            // Draw outer shadow behind the base layer BEFORE opening the clipping saveLayer
+            // so clipped layers mask to the base silhouette rather than tinting its drop shadow.
+            if (baseComp != null) {
+                try {
+                    baseComp.shadowOnlyForClip = true;
+                    baseComp.suppressSelectionOverlay = true;
+                    drawChild(canvas, baseView, drawingTime);
+                } finally {
+                    baseComp.shadowOnlyForClip = false;
+                    baseComp.suppressSelectionOverlay = false;
+                }
+            }
+
+            computeTransformedBounds(baseView, false, this.tmpBaseBounds);
+            boolean baseOnScreen = this.tmpBaseBounds.width() > 0.0f
+                    && this.tmpBaseBounds.height() > 0.0f
+                    && this.tmpBaseBounds.intersect(clipLeft, clipTop, clipRight, clipBottom);
+
+            if (baseOnScreen) {
+                int outerSave = canvas.saveLayer(this.tmpBaseBounds, null);
+                try {
+                    if (baseComp != null) {
+                        baseComp.suppressShadowForClip = true;
+                        baseComp.suppressSelectionOverlay = true;
+                    }
+                    try {
+                        drawChild(canvas, baseView, drawingTime);
+                    } finally {
+                        if (baseComp != null) {
+                            baseComp.suppressShadowForClip = false;
+                            baseComp.suppressSelectionOverlay = false;
+                        }
+                    }
+                    for (int c = baseIdx + 1; c <= endIdx; c++) {
+                        View clipView = getChildAt(c);
+                        if (ClippingRelationshipEngine.isHiddenView(clipView)) {
+                            continue;
+                        }
+                        computeTransformedBounds(clipView, true, this.tmpClipBounds);
+                        if (!this.tmpIntersect.setIntersect(this.tmpBaseBounds, this.tmpClipBounds)) {
+                            // Fast culling: clipped layer does not overlap base layer
+                            continue;
+                        }
+                        AbstractComponent clipComp = clipView instanceof AbstractComponent ? (AbstractComponent) clipView : null;
+                        int innerSave = canvas.saveLayer(this.tmpIntersect, this.clipLayerPaint);
+                        try {
+                            if (clipComp != null) {
+                                clipComp.suppressSelectionOverlay = true;
+                            }
+                            drawChild(canvas, clipView, drawingTime);
+                        } finally {
+                            if (clipComp != null) {
+                                clipComp.suppressSelectionOverlay = false;
+                            }
+                            canvas.restoreToCount(innerSave);
+                        }
+                    }
+                } finally {
+                    canvas.restoreToCount(outerSave);
+                }
+            }
+
+            if (!this.renderModeActive) {
+                for (int c = baseIdx; c <= endIdx; c++) {
+                    View v = getChildAt(c);
+                    if (v.isSelected() && !ClippingRelationshipEngine.isHiddenView(v)) {
+                        drawSelectionOverlayForChild(canvas, v);
+                    }
+                }
+            }
+            i = endIdx + 1;
+        }
+    }
+
+    public void notifyLayersOrderChanged() {
+        OnLayersListener onLayersListener = this.layersListener;
+        if (onLayersListener != null) {
+            onLayersListener.objectZChange();
+        }
+    }
+
+    public void moveLayerWithClippingRules(View view, int targetIdx, boolean recordHistory) {
+        ClippingRelationshipEngine.moveLayerOrGroup(this, view, targetIdx, recordHistory);
+    }
+
+    public void toggleClipping(AbstractComponent target) {
+        if (target == null) {
+            return;
+        }
+        int idx = indexOfChild(target);
+        if (idx <= 0) {
+            target.setClipped(false);
+        } else {
+            target.setClipped(!target.isClipped);
+        }
+        ClippingRelationshipEngine.enforceInvariants(this);
+        invalidate();
+        notifyLayersOrderChanged();
     }
 
     private void removeCurrent() {
@@ -198,28 +690,98 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
 
     private void removeShape(int i, boolean z) {
         if (i != -1) {
-            if (this.mSelectionListener != null) {
-                ShapeComponent shapeComponent = this.shapes.get(Integer.valueOf(i));
-                this.mSelectionListener.onShapeDelete(shapeComponent.saveToBundle(), indexOfChild(shapeComponent), shapeComponent.reference);
+            ShapeComponent shapeComponent = this.shapes.get(Integer.valueOf(i));
+            if (shapeComponent == null) {
+                return;
             }
-            removeView(this.shapes.get(Integer.valueOf(i)), z);
+            int idx = indexOfChild(shapeComponent);
+            ArrayList<AbstractComponent> released = ClippingRelationshipEngine.collectDirectClippedChildren(this, idx);
+            if (!released.isEmpty() && this.mSelectionListener instanceof MainActivity) {
+                MainActivity ma = (MainActivity) this.mSelectionListener;
+                boolean startedGroup = !ma.history.isGrouping();
+                if (startedGroup) {
+                    ma.history.startGrouping();
+                }
+                ma.onShapeDelete(shapeComponent.saveToBundle(), idx, shapeComponent.reference);
+                for (AbstractComponent child : released) {
+                    if (child instanceof TextComponent) {
+                        ma.history.addAction(((TextComponent) child).saveToBundle(), com.imaginstudio.imagetools.pixellab.undo.HistoryType.text_action, ((TextComponent) child).reference);
+                    } else if (child instanceof ShapeComponent) {
+                        ma.history.addAction(((ShapeComponent) child).saveToBundle(), com.imaginstudio.imagetools.pixellab.undo.HistoryType.shape_action, ((ShapeComponent) child).reference);
+                    }
+                    child.isClipped = false;
+                }
+                if (startedGroup) {
+                    ma.history.endGrouping();
+                }
+            } else {
+                if (this.mSelectionListener != null) {
+                    this.mSelectionListener.onShapeDelete(shapeComponent.saveToBundle(), idx, shapeComponent.reference);
+                }
+                for (AbstractComponent child : released) {
+                    child.isClipped = false;
+                }
+            }
+            removeView(shapeComponent, z);
             this.shapes.remove(Integer.valueOf(i));
+            ClippingRelationshipEngine.enforceInvariants(this);
             if (i == this.curr_id_shape) {
                 selectShapeId(-1);
+            }
+            if (!released.isEmpty()) {
+                invalidate();
+                if (z) {
+                    notifyLayersOrderChanged();
+                }
             }
         }
     }
 
     private void removeText(int i, boolean z) {
         if (i != -1) {
-            if (this.mSelectionListener != null) {
-                TextComponent textComponent = this.texts.get(Integer.valueOf(i));
-                this.mSelectionListener.onTextDelete(textComponent.saveToBundle(), indexOfChild(textComponent), textComponent.reference);
+            TextComponent textComponent = this.texts.get(Integer.valueOf(i));
+            if (textComponent == null) {
+                return;
             }
-            removeView(this.texts.get(Integer.valueOf(i)), z);
+            int idx = indexOfChild(textComponent);
+            ArrayList<AbstractComponent> released = ClippingRelationshipEngine.collectDirectClippedChildren(this, idx);
+            if (!released.isEmpty() && this.mSelectionListener instanceof MainActivity) {
+                MainActivity ma = (MainActivity) this.mSelectionListener;
+                boolean startedGroup = !ma.history.isGrouping();
+                if (startedGroup) {
+                    ma.history.startGrouping();
+                }
+                ma.onTextDelete(textComponent.saveToBundle(), idx, textComponent.reference);
+                for (AbstractComponent child : released) {
+                    if (child instanceof TextComponent) {
+                        ma.history.addAction(((TextComponent) child).saveToBundle(), com.imaginstudio.imagetools.pixellab.undo.HistoryType.text_action, ((TextComponent) child).reference);
+                    } else if (child instanceof ShapeComponent) {
+                        ma.history.addAction(((ShapeComponent) child).saveToBundle(), com.imaginstudio.imagetools.pixellab.undo.HistoryType.shape_action, ((ShapeComponent) child).reference);
+                    }
+                    child.isClipped = false;
+                }
+                if (startedGroup) {
+                    ma.history.endGrouping();
+                }
+            } else {
+                if (this.mSelectionListener != null) {
+                    this.mSelectionListener.onTextDelete(textComponent.saveToBundle(), idx, textComponent.reference);
+                }
+                for (AbstractComponent child : released) {
+                    child.isClipped = false;
+                }
+            }
+            removeView(textComponent, z);
             this.texts.remove(Integer.valueOf(i));
+            ClippingRelationshipEngine.enforceInvariants(this);
             if (i == this.curr_id) {
                 selectTextId(-1);
+            }
+            if (!released.isEmpty()) {
+                invalidate();
+                if (z) {
+                    notifyLayersOrderChanged();
+                }
             }
         }
     }
@@ -324,9 +886,14 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     }
 
     public void copyCurrentShape() {
+        ShapeComponent src = this.shapes.get(Integer.valueOf(this.curr_id_shape));
+        if (src == null) {
+            return;
+        }
+        int srcIdx = indexOfChild(src);
         this.lastInserted_shape++;
         String randomString = getRandomString(5);
-        ShapeComponent shapeComponent = new ShapeComponent(getContext(), this.shapes.get(Integer.valueOf(this.curr_id_shape)).saveToBundle(), true, randomString);
+        ShapeComponent shapeComponent = new ShapeComponent(getContext(), src.saveToBundle(), true, randomString);
         this.shapes.put(Integer.valueOf(this.lastInserted_shape), shapeComponent);
         shapeComponent.assigned_id_shape = this.lastInserted_shape;
         selectTextId(-1);
@@ -335,7 +902,14 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         PointF viewOrigin = MainActivity.helperClass.getViewOrigin();
         shapeComponent.setX(viewOrigin.x);
         shapeComponent.setY(viewOrigin.y);
-        addView(shapeComponent);
+        if (src.isClipped && srcIdx > 0) {
+            shapeComponent.isClipped = true;
+            addView(shapeComponent, srcIdx + 1);
+        } else {
+            shapeComponent.isClipped = false;
+            addView(shapeComponent);
+        }
+        ClippingRelationshipEngine.enforceInvariants(this);
         OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
         if (onSelectionChangedListener != null) {
             onSelectionChangedListener.onShapeCreate(randomString);
@@ -343,9 +917,14 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     }
 
     public void copyCurrentText() {
+        TextComponent src = this.texts.get(Integer.valueOf(this.curr_id));
+        if (src == null) {
+            return;
+        }
+        int srcIdx = indexOfChild(src);
         this.lastInserted++;
         String randomString = getRandomString(5);
-        TextComponent textComponent = new TextComponent(getContext(), this.texts.get(Integer.valueOf(this.curr_id)).saveToBundle(), true, randomString);
+        TextComponent textComponent = new TextComponent(getContext(), src.saveToBundle(), true, randomString);
         this.texts.put(Integer.valueOf(this.lastInserted), textComponent);
         textComponent.assigned_id = this.lastInserted;
         selectShapeId(-1);
@@ -354,7 +933,14 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         PointF viewOrigin = MainActivity.helperClass.getViewOrigin();
         textComponent.setX(viewOrigin.x);
         textComponent.setY(viewOrigin.y);
-        addView(textComponent);
+        if (src.isClipped && srcIdx > 0) {
+            textComponent.isClipped = true;
+            addView(textComponent, srcIdx + 1);
+        } else {
+            textComponent.isClipped = false;
+            addView(textComponent);
+        }
+        ClippingRelationshipEngine.enforceInvariants(this);
         OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
         if (onSelectionChangedListener != null) {
             onSelectionChangedListener.onTextCreate(randomString);
@@ -533,70 +1119,40 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
         int i = this.curr_id_shape;
         if (i != -1) {
             ShapeComponent shapeComponent = this.shapes.get(Integer.valueOf(i));
-            int iIndexOfChild = indexOfChild(shapeComponent);
-            OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
-            if (onSelectionChangedListener != null) {
-                onSelectionChangedListener.onObjectZChanged(shapeComponent.reference, indexOfChild(shapeComponent));
+            if (shapeComponent != null) {
+                ClippingRelationshipEngine.moveLayerOrGroup(this, shapeComponent, 0, true);
             }
-            if (iIndexOfChild > 0) {
-                detachViewFromParent(iIndexOfChild);
-                attachViewToParent(shapeComponent, 0, shapeComponent.getLayoutParams());
-            }
-            OnLayersListener onLayersListener = this.layersListener;
-            if (onLayersListener != null) {
-                onLayersListener.objectZChange();
-            }
-            invalidate();
         }
     }
 
     public void moveCurrShapeToFront() {
-        ShapeComponent shapeComponent = this.shapes.get(Integer.valueOf(this.curr_id_shape));
-        OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
-        if (onSelectionChangedListener != null) {
-            onSelectionChangedListener.onObjectZChanged(shapeComponent.reference, indexOfChild(shapeComponent));
+        int i = this.curr_id_shape;
+        if (i != -1) {
+            ShapeComponent shapeComponent = this.shapes.get(Integer.valueOf(i));
+            if (shapeComponent != null) {
+                ClippingRelationshipEngine.moveLayerOrGroup(this, shapeComponent, getChildCount() - 1, true);
+            }
         }
-        shapeComponent.bringToFront();
-        OnLayersListener onLayersListener = this.layersListener;
-        if (onLayersListener != null) {
-            onLayersListener.objectZChange();
-        }
-        invalidate();
     }
 
     public void moveCurrTextToBack() {
         int i = this.curr_id;
         if (i != -1) {
             TextComponent textComponent = this.texts.get(Integer.valueOf(i));
-            int iIndexOfChild = indexOfChild(textComponent);
-            OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
-            if (onSelectionChangedListener != null) {
-                onSelectionChangedListener.onObjectZChanged(textComponent.reference, indexOfChild(textComponent));
+            if (textComponent != null) {
+                ClippingRelationshipEngine.moveLayerOrGroup(this, textComponent, 0, true);
             }
-            if (iIndexOfChild > 0) {
-                detachViewFromParent(iIndexOfChild);
-                attachViewToParent(textComponent, 0, textComponent.getLayoutParams());
-            }
-            OnLayersListener onLayersListener = this.layersListener;
-            if (onLayersListener != null) {
-                onLayersListener.objectZChange();
-            }
-            invalidate();
         }
     }
 
     public void moveCurrTextToFront() {
-        TextComponent textComponent = this.texts.get(Integer.valueOf(this.curr_id));
-        OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
-        if (onSelectionChangedListener != null) {
-            onSelectionChangedListener.onObjectZChanged(textComponent.reference, indexOfChild(textComponent));
+        int i = this.curr_id;
+        if (i != -1) {
+            TextComponent textComponent = this.texts.get(Integer.valueOf(i));
+            if (textComponent != null) {
+                ClippingRelationshipEngine.moveLayerOrGroup(this, textComponent, getChildCount() - 1, true);
+            }
         }
-        textComponent.bringToFront();
-        OnLayersListener onLayersListener = this.layersListener;
-        if (onLayersListener != null) {
-            onLayersListener.objectZChange();
-        }
-        invalidate();
     }
 
     @Override // com.imaginstudio.imagetools.pixellab.ShapeObject.ShapeComponent.OnSelectEventListener_shape
@@ -715,6 +1271,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
                     addView(textComponent, arrayList.indexOf(str));
                 }
             }
+            ClippingRelationshipEngine.enforceInvariants(this);
         }
     }
 
@@ -1069,14 +1626,12 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
             return;
         }
         if (z) {
-            int iIndexOfChild = indexOfChild(view);
-            OnSelectionChangedListener onSelectionChangedListener = this.mSelectionListener;
-            if (onSelectionChangedListener != null) {
-                onSelectionChangedListener.onObjectZChanged(str, iIndexOfChild);
-            }
+            ClippingRelationshipEngine.moveLayerOrGroup(this, view, i, true);
+            return;
         }
         detachViewFromParent(view);
         attachViewToParent(view, i, view.getLayoutParams());
+        ClippingRelationshipEngine.enforceInvariants(this);
         invalidate();
         OnLayersListener onLayersListener = this.layersListener;
         if (onLayersListener != null) {
@@ -1085,6 +1640,7 @@ public class textContainer extends RelativeLayout implements TextComponent.OnSel
     }
 
     public void setRenderMode(boolean z, float f) {
+        this.renderModeActive = z;
         Iterator<Map.Entry<Integer, ShapeComponent>> it = this.shapes.entrySet().iterator();
         while (it.hasNext()) {
             this.shapes.get(Integer.valueOf(it.next().getKey().intValue())).setRenderMode(z, f);

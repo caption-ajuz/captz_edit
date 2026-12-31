@@ -23,6 +23,7 @@ public class LayersHolder extends FrameLayout implements LayerObject.OnLayerActi
     public static final int height = commonFuncs.dpToPxInt(74);
     public static final int verticalMargin = commonFuncs.dpToPxInt(4);
     public static final int horizontalMargin = commonFuncs.dpToPxInt(6);
+    public static final int clipIndent = commonFuncs.dpToPxInt(18);
 
     public interface OnButtonsListener {
         void clickedQuickEditLayers(View view, History.ComponentType componentType, Rect rect);
@@ -68,10 +69,14 @@ public class LayersHolder extends FrameLayout implements LayerObject.OnLayerActi
     @Override // com.imaginstudio.imagetools.pixellab.layers.LayerObject.OnLayerAction
     public void dragLayerFinish(LayerObject layerObject) {
         textContainer textContain = MainActivity.helperClass.getTextContain();
+        if (textContain == null || textContain.getChildCount() == 0) {
+            return;
+        }
         int childCount = textContain.getChildCount() - 1;
         float y = layerObject.getY();
         int i = verticalMargin;
-        textContain.setObjectIdInLayout(layerObject.reference, layerObject.referencedText != null ? layerObject.referencedText : layerObject.referencedShape, Math.max(0, childCount - ((int) Math.floor(((y - i) / (height + i)) + 0.5f))), true);
+        int targetIdx = Math.max(0, Math.min(childCount, childCount - ((int) Math.floor(((y - i) / (height + i)) + 0.5f))));
+        textContain.moveLayerWithClippingRules(layerObject.referencedText != null ? layerObject.referencedText : layerObject.referencedShape, targetIdx, true);
     }
 
     public void enable() {
@@ -155,37 +160,30 @@ public class LayersHolder extends FrameLayout implements LayerObject.OnLayerActi
     }
 
     void reArrangeLayers(boolean z) {
-        int childCount;
         textContainer textContain = MainActivity.helperClass.getTextContain();
         if (textContain == null || textContain.getChildCount() == 0) {
             return;
         }
+        int totalCount = textContain.getChildCount();
         for (int i = 0; i < getChildCount(); i++) {
             if (getChildAt(i) instanceof LayerObject) {
                 LayerObject layerObject = (LayerObject) getChildAt(i);
-                if (layerObject.referencedText != null) {
-                    int childCount2 = (textContain.getChildCount() - 1) - textContain.indexOfChild(layerObject.referencedText);
-                    if (childCount2 >= 0) {
+                View comp = layerObject.referencedText != null ? layerObject.referencedText : layerObject.referencedShape;
+                if (comp != null) {
+                    int layoutIdx = textContain.indexOfChild(comp);
+                    boolean clipped = layoutIdx > 0 && textContainer.ClippingRelationshipEngine.isClippedView(comp);
+                    layerObject.setClippedState(clipped);
+                    int displayRow = (totalCount - 1) - layoutIdx;
+                    if (displayRow >= 0) {
                         int i2 = height;
                         int i3 = verticalMargin;
-                        float f = (childCount2 * (i2 + i3)) + i3;
+                        float f = (displayRow * (i2 + i3)) + i3;
                         if (layerObject.getY() != f) {
                             if (z) {
                                 layerObject.animate().y(f).setDuration(200L).start();
                             } else {
                                 layerObject.setY(f);
                             }
-                        }
-                    }
-                } else if (layerObject.referencedShape != null && (childCount = (textContain.getChildCount() - 1) - textContain.indexOfChild(layerObject.referencedShape)) >= 0) {
-                    int i4 = height;
-                    int i5 = verticalMargin;
-                    float f2 = (childCount * (i4 + i5)) + i5;
-                    if (layerObject.getY() != f2) {
-                        if (z) {
-                            layerObject.animate().y(f2).setDuration(200L).start();
-                        } else {
-                            layerObject.setY(f2);
                         }
                     }
                 }

@@ -65,6 +65,7 @@ public class appStateConstants {
     public static final String OBJECTS_IDS = "objectsIds";
     public static final String OBJECTS_SELECTED_REFERENCE = "objectsSelectedReference";
     public static final String OBJECTS_SKIP_EMPTY = "objectsSkipEmpty";
+    public static final String OBJECT_CLIPPED = "objectClipped";
     public static final String OBJECT_GEOMETRY_ONLY = "8PDnq";
     public static final String OBJECT_HIDDEN = "objectHidden";
     public static final String OBJECT_ID_LAYOUT = "objectIdLayout";

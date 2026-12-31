@@ -694,9 +694,16 @@ public class TextComponent extends AbstractComponent {
     }
 
     private void invalidateParent() {
-        if (Build.VERSION.SDK_INT < 19 && getParent() != null) {
-            ((textContainer) getParent()).invalidate();
+        if (getParent() != null && (Build.VERSION.SDK_INT < 19 || this.isClipped || parentHasClipping())) {
+            ((android.view.View) getParent()).invalidate();
         }
+    }
+
+    private boolean parentHasClipping() {
+        if (!(getParent() instanceof textContainer)) {
+            return false;
+        }
+        return textContainer.ClippingRelationshipEngine.hasAnyClipping((textContainer) getParent());
     }
 
     private void loadTexture() {
@@ -1022,6 +1029,7 @@ public class TextComponent extends AbstractComponent {
             if (!z && !z2) {
                 this.hidden = bundle.getBoolean(appStateConstants.OBJECT_HIDDEN);
                 this.locked = bundle.getBoolean(appStateConstants.OBJECT_LOCKED);
+                this.isClipped = bundle.getBoolean(appStateConstants.OBJECT_CLIPPED, false);
             }
             set3dEnabled(bundle.getBoolean(appStateConstants.TEXT_THREE_D_ENABLED, isThreeDEnabled()));
             if (isThreeDEnabled()) {
@@ -1676,6 +1684,54 @@ public class TextComponent extends AbstractComponent {
         return this.hidden;
     }
 
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isLayerHidden() {
+        return this.hidden;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public void getLocalRenderBounds(RectF rectF, boolean includeOuterShadow) {
+        rectF.set(0.0f, 0.0f, this.textWidth, this.textHeight);
+        if (this.perspectiveEnabled && !this.tempDisablePerspective) {
+            rectF.union(this.perspectivePoint1.x * this.textWidth, this.perspectivePoint1.y * this.textHeight);
+            rectF.union(this.perspectivePoint2.x * this.textWidth, this.perspectivePoint2.y * this.textHeight);
+            rectF.union(this.perspectivePoint3.x * this.textWidth, this.perspectivePoint3.y * this.textHeight);
+            rectF.union(this.perspectivePoint4.x * this.textWidth, this.perspectivePoint4.y * this.textHeight);
+        }
+        if (this.isBackgroundEnabled) {
+            rectF.union(-this.background_addHorizontalL, -this.background_addVerticalT, this.textWidth + this.background_addHorizontalR, this.textHeight + this.background_addVerticalB);
+        }
+        if (this.reflectionEnabled) {
+            rectF.union(0.0f, this.textHeight + this.reflection_dy, this.textWidth, (this.textHeight * 2) + this.reflection_dy);
+        }
+        if (includeOuterShadow && this.outer_shadow_enabled.booleanValue()) {
+            int pad = this.outer_shadow_padding;
+            rectF.union(this.outer_shadow_dx - pad, this.outer_shadow_dy - pad, this.textWidth + this.outer_shadow_dx + pad, this.textHeight + this.outer_shadow_dy + pad);
+        }
+        if (this.threeDEnabled) {
+            float depthPad = Math.max(1, commonFuncs.dpToPxInt(this.threeDDepth));
+            rectF.inset(-depthPad, -depthPad);
+            if (this.shadow_3d_enabled) {
+                float sPad = this.shadow_3d_radius + commonFuncs.dpToPxInt(this.shadow_3d_expand) + depthPad;
+                rectF.inset(-sPad, -sPad);
+            }
+        }
+        if (this.textRotationX != 0 || this.textRotationY != 0) {
+            float margin = Math.max(this.textWidth, this.textHeight) * 0.25f;
+            rectF.inset(-margin, -margin);
+        }
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public void drawSelectionOverlay(Canvas canvas) {
+        if (this.isSelected && !this.renderMode) {
+            canvas.drawRect(0.0f, 0.0f, this.textWidth, this.textHeight, this.paintSelectedBg);
+            canvas.drawRect(0.0f, 0.0f, this.textWidth, this.textHeight, this.paintSelectedBorder);
+            canvas.drawRect(0.0f, 0.0f, this.textWidth, this.textHeight, this.paintSelected);
+        }
+        drawHandles(canvas);
+    }
+
     public boolean isLocked() {
         return this.locked;
     }
@@ -1784,7 +1840,7 @@ public class TextComponent extends AbstractComponent {
         camera2.translate(0.0f, 0.0f, f);
         canvas.save();
         applyCamera(canvas, camera);
-        if (this.isBackgroundEnabled && !this.hidden) {
+        if (this.isBackgroundEnabled && !this.hidden && !this.shadowOnlyForClip) {
             Paint paint = new Paint(1);
             paint.setDither(true);
             paint.setStyle(Paint.Style.FILL);
@@ -1834,7 +1890,8 @@ public class TextComponent extends AbstractComponent {
             bitmapShader.setLocalMatrix(matrix2);
             this.textDraw.setTextureShader(bitmapShader);
         }
-        if ((this.need_redraw && this.dragID != this.DRAG_ID_WHOLE) || this.renderMode) {
+        boolean shouldRebuildCache = (this.need_redraw && this.dragID != this.DRAG_ID_WHOLE) || (this.renderMode && !(this.suppressShadowForClip && this.bitmap_cache != null && !this.bitmap_cache.isRecycled()));
+        if (shouldRebuildCache) {
             this.bitmap_cache = Bitmap.createBitmap((int) (this.textWidth * getRenderScaleF()), (int) (this.textHeight * getRenderScaleF()), Bitmap.Config.ARGB_8888);
             this.tmpCanvas.drawColor(0, PorterDuff.Mode.CLEAR);
             this.tmpCanvas.setBitmap(this.bitmap_cache);
@@ -1950,7 +2007,7 @@ public class TextComponent extends AbstractComponent {
             this.need_redraw = false;
         }
         if (!this.hidden) {
-            if (this.shadow_3d_enabled) {
+            if (this.shadow_3d_enabled && !this.suppressShadowForClip) {
                 draw3dShadow(canvas, camera, iMax, getRenderScaleF());
             }
             if (this.threeDEnabled) {
@@ -1967,7 +2024,7 @@ public class TextComponent extends AbstractComponent {
                 int i9 = this.threeDViewType;
                 if (i9 == 1) {
                     canvas.restore();
-                    if (this.outer_shadow_enabled.booleanValue()) {
+                    if (this.outer_shadow_enabled.booleanValue() && !this.suppressShadowForClip && this.bitmap_shadow_outer != null) {
                         canvas.save();
                         applyCamera(canvas, camera2);
                         Paint paint4 = new Paint();
@@ -1987,12 +2044,14 @@ public class TextComponent extends AbstractComponent {
                         canvas.restore();
                         canvas.restore();
                     }
-                    for (int i11 = 0; i11 < iCeil; i11++) {
-                        canvas.save();
-                        camera2.translate(0.0f, 0.0f, fMax * (-1.0f));
-                        applyCamera(canvas, camera2);
-                        canvas.drawBitmap(this.bitmap_3d_cache, rect2, rect3, paint3);
-                        canvas.restore();
+                    if (!this.shadowOnlyForClip) {
+                        for (int i11 = 0; i11 < iCeil; i11++) {
+                            canvas.save();
+                            camera2.translate(0.0f, 0.0f, fMax * (-1.0f));
+                            applyCamera(canvas, camera2);
+                            canvas.drawBitmap(this.bitmap_3d_cache, rect2, rect3, paint3);
+                            canvas.restore();
+                        }
                     }
                     canvas.save();
                     applyCamera(canvas, camera);
@@ -2001,7 +2060,7 @@ public class TextComponent extends AbstractComponent {
                     PointF pointF = new PointF(((float) Math.cos(Math.toRadians(this.threeDObliqueAngle))) * f, ((float) Math.sin(Math.toRadians(this.threeDObliqueAngle))) * (-1.0f) * f);
                     PointF pointFInvertVector = invertVector(divideVector(pointF, iCeil));
                     canvas.translate(pointF.x, pointF.y);
-                    if (this.outer_shadow_enabled.booleanValue()) {
+                    if (this.outer_shadow_enabled.booleanValue() && !this.suppressShadowForClip && this.bitmap_shadow_outer != null) {
                         Paint paint5 = new Paint();
                         paint5.setColorFilter(new PorterDuffColorFilter(solidColor(this.outer_shadow_color), PorterDuff.Mode.SRC_ATOP));
                         paint5.setFilterBitmap(true);
@@ -2018,9 +2077,11 @@ public class TextComponent extends AbstractComponent {
                         canvas.drawBitmap(bitmap2, rect5, new Rect(-i12, -i12, this.textWidth + i12, this.textHeight + i12), paint5);
                         canvas.restore();
                     }
-                    for (int i13 = 0; i13 < iCeil; i13++) {
-                        canvas.translate(pointFInvertVector.x, pointFInvertVector.y);
-                        canvas.drawBitmap(this.bitmap_3d_cache, (Rect) null, rect3, paint3);
+                    if (!this.shadowOnlyForClip) {
+                        for (int i13 = 0; i13 < iCeil; i13++) {
+                            canvas.translate(pointFInvertVector.x, pointFInvertVector.y);
+                            canvas.drawBitmap(this.bitmap_3d_cache, (Rect) null, rect3, paint3);
+                        }
                     }
                     canvas.restore();
                 }
@@ -2028,7 +2089,7 @@ public class TextComponent extends AbstractComponent {
             if (this.reflectionEnabled && !this.threeDEnabled) {
                 canvas.save();
                 canvas.translate(0.0f, ((this.bitmap_cache.getHeight() - (this.bottom_padding * 2)) / getRenderScaleF()) + this.reflection_dy);
-                if (this.outer_shadow_enabled.booleanValue()) {
+                if (this.outer_shadow_enabled.booleanValue() && !this.suppressShadowForClip && this.bitmap_shadow_outer_reflection != null && this.bitmap_shadow_outer != null) {
                     Paint paint6 = new Paint();
                     paint6.setColorFilter(new PorterDuffColorFilter(solidColor(this.outer_shadow_color), PorterDuff.Mode.SRC_ATOP));
                     paint6.setFilterBitmap(true);
@@ -2050,7 +2111,7 @@ public class TextComponent extends AbstractComponent {
             this.paint.setColorFilter(null);
             this.paint.setXfermode(null);
             this.paint.setFilterBitmap(true);
-            if (this.outer_shadow_enabled.booleanValue() && !this.threeDEnabled) {
+            if (this.outer_shadow_enabled.booleanValue() && !this.threeDEnabled && !this.suppressShadowForClip && this.bitmap_shadow_outer != null) {
                 Paint paint7 = new Paint();
                 paint7.setColorFilter(new PorterDuffColorFilter(solidColor(this.outer_shadow_color), PorterDuff.Mode.SRC_ATOP));
                 paint7.setAlpha(Color.alpha(this.outer_shadow_color));
@@ -2066,6 +2127,11 @@ public class TextComponent extends AbstractComponent {
                 int i15 = this.outer_shadow_padding;
                 canvas.drawBitmap(bitmap4, rect7, new Rect(-i15, -i15, this.textWidth + i15, this.textHeight + i15), paint7);
                 canvas.restore();
+            }
+            if (this.shadowOnlyForClip) {
+                canvas.restore();
+                canvas.restore();
+                return;
             }
             if (this.reflectionEnabled) {
                 canvas.save();
@@ -2086,6 +2152,9 @@ public class TextComponent extends AbstractComponent {
         }
         canvas.restore();
         canvas.restore();
+        if (this.shadowOnlyForClip || this.suppressSelectionOverlay) {
+            return;
+        }
         if (this.isSelected && !this.renderMode) {
             canvas.drawRect(0.0f, 0.0f, this.textWidth, this.textHeight, this.paintSelectedBg);
             canvas.drawRect(0.0f, 0.0f, this.textWidth, this.textHeight, this.paintSelectedBorder);
@@ -2198,6 +2267,7 @@ public class TextComponent extends AbstractComponent {
         bundle.putString(appStateConstants.TEXT_ROTATION, String.valueOf(this.angle));
         bundle.putBoolean(appStateConstants.OBJECT_HIDDEN, this.hidden);
         bundle.putBoolean(appStateConstants.OBJECT_LOCKED, this.locked);
+        bundle.putBoolean(appStateConstants.OBJECT_CLIPPED, this.isClipped);
         bundle.putString(appStateConstants.TEXT_TEXT_STRING, returnText());
         bundle.putBundle(appStateConstants.TEXT_TEXT_FONT, fontIntervalsToBundle(this.textDraw.fontsIds));
         bundle.putBundle(appStateConstants.TEXT_BOLD, styleIntervalsToBundle(this.textDraw.boldIds));
@@ -2440,6 +2510,9 @@ public class TextComponent extends AbstractComponent {
         this.hidden = z;
         if (z2 != this.hidden) {
             invalidate();
+            if (getParent() instanceof android.view.View) {
+                ((android.view.View) getParent()).invalidate();
+            }
         }
     }
 

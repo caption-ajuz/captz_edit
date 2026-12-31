@@ -13,6 +13,7 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.PorterDuff;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.media.MediaScannerConnection;
@@ -49,6 +50,7 @@ import android.widget.AutoCompleteTextView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.RelativeLayout;
@@ -1242,8 +1244,73 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                         MainActivity.this.doActionFor(option_uiVar.actionDo, componentType, componentType == History.ComponentType.multiple ? MainActivity.this.layersHolder.getSelectedReferences() : null);
                     }
                 });
+            } else if (childAt instanceof ViewGroup) {
+                addClickListenersTo((ViewGroup) childAt, componentType);
             }
         }
+    }
+
+    void wireQuickClipRow(final PopupWindow popupWindow) {
+        if (popupWindow == null || popupWindow.getContentView() == null) {
+            return;
+        }
+        View content = popupWindow.getContentView();
+        ImageView clipIcon = (ImageView) content.findViewById(R.id.quick_clip_icon);
+        if (clipIcon != null) {
+            clipIcon.setColorFilter(Color.parseColor("#6f6f6f"), PorterDuff.Mode.SRC_ATOP);
+        }
+        View clipRow = content.findViewById(R.id.quick_clip_row);
+        if (clipRow != null) {
+            clipRow.setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.MainActivity.QuickClipClickListener
+                @Override // android.view.View.OnClickListener
+                public void onClick(View view) {
+                    if (popupWindow.isShowing()) {
+                        popupWindow.dismiss();
+                    }
+                    MainActivity.this.toggleClippingForSelected();
+                }
+            });
+        }
+    }
+
+    void updateQuickClipRow(PopupWindow popupWindow, AbstractComponent target) {
+        if (popupWindow == null || popupWindow.getContentView() == null) {
+            return;
+        }
+        View content = popupWindow.getContentView();
+        View divider = content.findViewById(R.id.quick_clip_divider);
+        View clipRow = content.findViewById(R.id.quick_clip_row);
+        TextView clipLabel = (TextView) content.findViewById(R.id.quick_clip_label);
+        boolean canClip = target != null && this.textContain != null && this.textContain.indexOfChild(target) > 0;
+        if (divider != null) {
+            divider.setVisibility(canClip ? View.VISIBLE : View.GONE);
+        }
+        if (clipRow != null) {
+            clipRow.setVisibility(canClip ? View.VISIBLE : View.GONE);
+        }
+        if (canClip && clipLabel != null) {
+            clipLabel.setText(target.isClipped ? R.string.controls_release_clip : R.string.controls_clip);
+        }
+    }
+
+    public void toggleClippingForSelected() {
+        if (this.textContain == null) {
+            return;
+        }
+        AbstractComponent selected = this.textContain.getSelectedComponent();
+        if (selected == null) {
+            return;
+        }
+        if (this.textContain.indexOfChild(selected) <= 0) {
+            selected.setClipped(false);
+            return;
+        }
+        if (selected instanceof TextComponent) {
+            saveCurrTextState((TextComponent) selected);
+        } else if (selected instanceof ShapeComponent) {
+            saveCurrShapeState((ShapeComponent) selected);
+        }
+        this.textContain.toggleClipping(selected);
     }
 
     public void applyStyle(String str, boolean z) {
@@ -1304,12 +1371,14 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         PopupWindow popupWindow;
         PopupWindow popupWindow2;
         if (componentType == History.ComponentType.text && (popupWindow2 = this.quickTextMenu) != null) {
+            updateQuickClipRow(popupWindow2, this.textContain.getCurrentText());
             int[] menuOffsetForLocation = getMenuOffsetForLocation(popupWindow2, rect);
             this.quickTextMenu.showAtLocation(view, 0, menuOffsetForLocation[0], menuOffsetForLocation[1]);
         }
         if (componentType != History.ComponentType.shape || (popupWindow = this.quickShapeMenu) == null) {
             return;
         }
+        updateQuickClipRow(popupWindow, this.textContain.getCurrentShape());
         int[] menuOffsetForLocation2 = getMenuOffsetForLocation(popupWindow, rect);
         this.quickShapeMenu.showAtLocation(view, 0, menuOffsetForLocation2[0], menuOffsetForLocation2[1]);
     }
@@ -2324,6 +2393,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         this.quickTextMenu.setHeight(-2);
         this.quickTextMenu.setBackgroundDrawable(ContextCompat.getDrawable(getApplicationContext(), R.drawable.quick_edit_bg));
         this.quickTextMenu.setFocusable(true);
+        wireQuickClipRow(this.quickTextMenu);
         ViewGroup viewGroup2 = (ViewGroup) getLayoutInflater().inflate(R.layout.quick_edit_shape, (ViewGroup) null);
         addClickListenersTo(viewGroup2, History.ComponentType.shape);
         this.quickShapeMenu = new PopupWindow(this);
@@ -2332,6 +2402,7 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
         this.quickShapeMenu.setHeight(-2);
         this.quickShapeMenu.setBackgroundDrawable(ContextCompat.getDrawable(getApplicationContext(), R.drawable.quick_edit_bg));
         this.quickShapeMenu.setFocusable(true);
+        wireQuickClipRow(this.quickShapeMenu);
         ViewGroup viewGroup3 = (ViewGroup) getLayoutInflater().inflate(R.layout.quick_edit_multiple, (ViewGroup) null);
         addClickListenersTo(viewGroup3, History.ComponentType.multiple);
         this.quickMultipleMenu = new PopupWindow(this);
@@ -2484,11 +2555,13 @@ public class MainActivity extends AppCompatActivity implements LayersHolder.OnBu
                     return;
                 }
                 if (currentSelectedType == History.ComponentType.text && MainActivity.this.quickTextMenu != null) {
+                    MainActivity.this.updateQuickClipRow(MainActivity.this.quickTextMenu, MainActivity.this.textContain.getCurrentText());
                     MainActivity.this.quickTextMenu.showAsDropDown(view);
                 } else {
                     if (currentSelectedType != History.ComponentType.shape || MainActivity.this.quickShapeMenu == null) {
                         return;
                     }
+                    MainActivity.this.updateQuickClipRow(MainActivity.this.quickShapeMenu, MainActivity.this.textContain.getCurrentShape());
                     MainActivity.this.quickShapeMenu.showAsDropDown(view);
                 }
             }

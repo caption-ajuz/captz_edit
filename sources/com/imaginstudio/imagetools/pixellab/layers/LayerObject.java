@@ -44,6 +44,10 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
     Path checkMarkPath;
     boolean checked;
     Drawable checkers;
+    Drawable clipDrawable;
+    ColorFilter clipIndicatorColorFilter;
+    boolean clippedState;
+    int clipIconSize;
     RectF contentArea;
     float dY;
     RectF deleteButton;
@@ -66,6 +70,7 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
     Paint pntSelectBg;
     Paint pntSelectBorder;
     Paint pntSelectCheck;
+    Paint pntSelectedHighlight;
     Paint pntSeparator;
     float previousY;
     public String reference;
@@ -139,12 +144,16 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
         this.pntBg = new Paint(1);
         this.pntButtonsBg = new Paint(1);
         this.pntDrag = new Paint(1);
+        this.pntSelectedHighlight = new Paint(1);
         this.pntSeparator = new Paint(1);
         this.pntSelectBg = new Paint(1);
         this.pntSelectBorder = new Paint(1);
         this.pntSelectCheck = new Paint(1);
         this.buttonsColorFilter = new PorterDuffColorFilter(Color.parseColor("#68768a"), PorterDuff.Mode.SRC_ATOP);
         this.buttonsActiveColorFilter = new PorterDuffColorFilter(Color.parseColor("#e37b7b"), PorterDuff.Mode.SRC_ATOP);
+        this.clipIndicatorColorFilter = new PorterDuffColorFilter(Color.parseColor("#ccffffff"), PorterDuff.Mode.SRC_ATOP);
+        this.clippedState = false;
+        this.clipIconSize = commonFuncs.dpToPxInt(14);
         this.selectionMode = false;
         this.checked = false;
         this.checkMarkPath = new Path();
@@ -174,9 +183,15 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
         this.deleteDrawable = ContextCompat.getDrawable(getContext(), R.drawable.layers_delete);
         this.hideDrawable = ContextCompat.getDrawable(getContext(), R.drawable.layers_hide);
         this.lockDrawable = ContextCompat.getDrawable(getContext(), R.drawable.layers_lock);
+        Drawable rawClip = ContextCompat.getDrawable(getContext(), R.drawable.ic_clip_mask);
+        if (rawClip != null) {
+            this.clipDrawable = rawClip.mutate();
+            this.clipDrawable.setColorFilter(this.clipIndicatorColorFilter);
+        }
         this.editDrawable.setColorFilter(this.buttonsColorFilter);
         this.deleteDrawable.setColorFilter(this.buttonsColorFilter);
         this.pntBg.setColor(Color.parseColor("#f4f4f4"));
+        this.pntSelectedHighlight.setColor(Color.parseColor("#2196f3"));
         this.pntButtonsBg.setColor(Color.parseColor("#cfcfcf"));
         this.pntDrag.setColor(Color.parseColor("#918d91"));
         this.pntSeparator.setColor(Color.parseColor("#d1d1d1"));
@@ -440,7 +455,10 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
             return;
         }
         if (isObjectSelected()) {
-            canvas.drawColor(Color.parseColor("#2196f3"));
+            canvas.drawRect(this.bounds.left, this.bounds.top, this.bounds.right, getHeight(), this.pntSelectedHighlight);
+        }
+        if (this.clippedState && this.clipDrawable != null) {
+            drawDrawable(this.clipDrawable, canvas);
         }
         canvas.drawRect(this.bounds, this.pntBg);
         drawDragArea(canvas);
@@ -497,9 +515,22 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
     @Override // android.view.View
     protected void onSizeChanged(int i, int i2, int i3, int i4) {
         super.onSizeChanged(i, i2, i3, i4);
+        updateLayoutBounds(i, i2);
+    }
+
+    private void updateLayoutBounds(int i, int i2) {
+        if (i <= 0 || i2 <= 0) {
+            return;
+        }
         initializeRect();
-        this.bounds.set(0.0f, 0.0f, i, i2);
+        int leftInset = this.clippedState ? LayersHolder.clipIndent : 0;
+        this.bounds.set(leftInset, 0.0f, i, i2);
         this.bounds.bottom -= this.paddingBg;
+        if (this.clipDrawable != null) {
+            int iconLeft = Math.max(0, (leftInset - this.clipIconSize) / 2);
+            int iconTop = (int) (this.bounds.centerY() - (this.clipIconSize * 0.5f));
+            this.clipDrawable.setBounds(iconLeft, iconTop, iconLeft + this.clipIconSize, iconTop + this.clipIconSize);
+        }
         this.buttonsArea.set(this.bounds);
         this.buttonsArea.left = this.bounds.left + (this.bounds.width() - this.bounds.height());
         this.contentArea.set(this.bounds);
@@ -541,6 +572,15 @@ public class LayerObject extends View implements TextComponent.OnTextNotifyLayer
         this.checkMarkPath.lineTo(this.checkMarkBounds.left + (this.checkMarkBounds.width() * 0.415f), this.checkMarkBounds.top + (this.checkMarkBounds.height() * 0.694f));
         this.checkMarkPath.lineTo(this.checkMarkBounds.left + (this.checkMarkBounds.width() * 0.847f), this.checkMarkBounds.top + (this.checkMarkBounds.height() * 0.263f));
         this.contentArea.inset(commonFuncs.dpToPx(5), commonFuncs.dpToPx(5));
+        this.textViewNeedsRedraw = true;
+    }
+
+    public void setClippedState(boolean z) {
+        if (this.clippedState != z) {
+            this.clippedState = z;
+            updateLayoutBounds(getWidth(), getHeight());
+            invalidate();
+        }
     }
 
     /* JADX WARN: Code duplicated, block: B:14:0x0039  */

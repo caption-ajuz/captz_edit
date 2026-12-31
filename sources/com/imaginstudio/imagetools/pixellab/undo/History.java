@@ -147,6 +147,10 @@ public class History {
         return this.history.size() > 0;
     }
 
+    public boolean isGrouping() {
+        return this.groupingOn;
+    }
+
     public Bundle saveToBundle() {
         Bundle bundle = new Bundle();
         for (int i = 0; i < this.history.size(); i++) {

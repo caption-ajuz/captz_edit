@@ -130,6 +130,10 @@ public class UndoOperation {
             mainActivity.history.undoneLast();
             if (z) {
                 undo(mainActivity);
+            } else if (mainActivity.textContain != null) {
+                com.imaginstudio.imagetools.pixellab.textContainer.ClippingRelationshipEngine.enforceInvariants(mainActivity.textContain);
+                mainActivity.textContain.notifyLayersOrderChanged();
+                mainActivity.textContain.invalidate();
             }
         } catch (Exception e) {
             e.printStackTrace();

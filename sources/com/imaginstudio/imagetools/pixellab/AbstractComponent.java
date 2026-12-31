@@ -6,6 +6,10 @@ import android.view.View;
 /* JADX INFO: loaded from: classes.dex */
 public abstract class AbstractComponent extends View {
     static final int[] snapNear = {0, 90, 180, -180, -90};
+    public boolean isClipped = false;
+    public boolean shadowOnlyForClip = false;
+    public boolean suppressSelectionOverlay = false;
+    public boolean suppressShadowForClip = false;
     protected OnHandleResize resizeListener;
     protected OnHandleRotate rotationListener;
 
@@ -26,6 +30,31 @@ public abstract class AbstractComponent extends View {
     public void clearListeners() {
         this.resizeListener = null;
         this.rotationListener = null;
+    }
+
+    public void drawSelectionOverlay(android.graphics.Canvas canvas) {
+    }
+
+    public void getLocalRenderBounds(android.graphics.RectF rectF, boolean includeOuterShadow) {
+        rectF.set(0.0f, 0.0f, getWidth(), getHeight());
+    }
+
+    public boolean isClipped() {
+        return this.isClipped;
+    }
+
+    public boolean isLayerHidden() {
+        return false;
+    }
+
+    public void setClipped(boolean z) {
+        if (this.isClipped != z) {
+            this.isClipped = z;
+            invalidate();
+            if (getParent() instanceof View) {
+                ((View) getParent()).invalidate();
+            }
+        }
     }
 
     public void setResizeListener(OnHandleResize onHandleResize) {

@@ -139,7 +139,9 @@
     <string name="controls_align">align</string>
     <string name="controls_aspect_ratio">aspect ratio</string>
     <string name="controls_background">background</string>
+    <string name="controls_clip">Clip</string>
     <string name="controls_color">color</string>
+    <string name="controls_release_clip">Release</string>
     <string name="controls_copy">copy</string>
     <string name="controls_curve">curve</string>
     <string name="controls_delete">delete</string>

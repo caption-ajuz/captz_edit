@@ -26,6 +26,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.support.v4.internal.view.SupportMenu;
 import android.support.v4.view.ViewCompat;
+import android.view.View;
 import com.imaginstudio.imagetools.pixellab.AbstractComponent;
 import com.imaginstudio.imagetools.pixellab.CustomMotionEvent;
 import com.imaginstudio.imagetools.pixellab.GradientMaker;
@@ -44,6 +45,10 @@ import java.util.Iterator;
 
 /* JADX INFO: loaded from: classes.dex */
 public class ShapeComponent extends AbstractComponent {
+    private static final int MAX_DISPLAY_CACHE_DIM = 1280;
+    private static final int MAX_EFFECT_CACHE_DIM = 512;
+    private static final int MAX_SOURCE_DECODE_DIM = 1600;
+    private static final int MAX_WORKING_CACHE_DIM = 1024;
     private static final int DRAGGING_HANDLE_HEIGHTOR = 3;
     private static final int DRAGGING_HANDLE_RESIZOR = 0;
     private static final int DRAGGING_HANDLE_ROTATE = 5;
@@ -513,31 +518,64 @@ public class ShapeComponent extends AbstractComponent {
         }
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
+        if (width <= 0 || height <= 0) {
+            return;
+        }
         int totalPixels = width * height;
         int[] iArr = new int[totalPixels];
         bitmap.getPixels(iArr, 0, width, 0, 0, width, height);
 
         int count = this.removeColorColors.size();
+        float[] targetR = new float[count];
+        float[] targetG = new float[count];
+        float[] targetB = new float[count];
         float[] targetY = new float[count];
         float[] targetCb = new float[count];
         float[] targetCr = new float[count];
         float[] thresholds = new float[count];
+        float[] chromaWeights = new float[count];
+        float[] lowSatWeights = new float[count];
+        boolean hasLowSatTarget = false;
         for (int k = 0; k < count; k++) {
             ColorTolerance ct = this.removeColorColors.get(k);
             float tr = Color.red(ct.c);
             float tg = Color.green(ct.c);
             float tb = Color.blue(ct.c);
+            targetR[k] = tr;
+            targetG[k] = tg;
+            targetB[k] = tb;
             targetY[k] = (0.299f * tr) + (0.587f * tg) + (0.114f * tb);
             targetCb[k] = 128.0f - (0.168736f * tr) - (0.331264f * tg) + (0.5f * tb);
             targetCr[k] = 128.0f + (0.5f * tr) - (0.418688f * tg) - (0.081312f * tb);
             thresholds[k] = Math.max(0.0f, ct.t) * 0.25f;
+            float maxC = Math.max(tr, Math.max(tg, tb));
+            float minC = Math.min(tr, Math.min(tg, tb));
+            float chromaNorm = (maxC - minC) / 255.0f;
+            // Low-saturation targets (white, black, neutral grey) soften chroma weight from 4.0 -> 1.5
+            // so AA grey/tinted fringes erase cleanly; chromatic targets retain skin-safe 4.0 weight.
+            float lowSatWeight;
+            if (chromaNorm <= 0.12f) {
+                lowSatWeight = 1.0f;
+            } else if (chromaNorm >= 0.22f) {
+                lowSatWeight = 0.0f;
+            } else {
+                float u = (chromaNorm - 0.12f) / 0.10f;
+                lowSatWeight = 1.0f - (u * u * (3.0f - (2.0f * u)));
+            }
+            lowSatWeights[k] = lowSatWeight;
+            chromaWeights[k] = 4.0f - (2.5f * lowSatWeight);
+            if (lowSatWeight > 0.25f) {
+                hasLowSatTarget = true;
+            }
         }
 
         int smoothLevel = Math.max(0, this.removeColorBlur);
         float featherBand = smoothLevel > 0 ? smoothLevel * 3.0f : 0.0f;
         boolean needSpatialFeather = smoothLevel > 0 && width > 1 && height > 1;
-        boolean[] keyed = needSpatialFeather ? new boolean[totalPixels] : null;
+        boolean needKeyMap = needSpatialFeather || (hasLowSatTarget && width > 1 && height > 1);
+        byte[] keyedFlags = needKeyMap ? new byte[totalPixels] : null;
         int[] postAlpha = needSpatialFeather ? new int[totalPixels] : null;
+        int[] dominantLowSat = (hasLowSatTarget && width > 1 && height > 1) ? new int[totalPixels] : null;
 
         for (int i3 = 0; i3 < totalPixels; i3++) {
             int pixel = iArr[i3];
@@ -557,36 +595,254 @@ public class ShapeComponent extends AbstractComponent {
 
             int minAlpha = iAlpha;
             boolean isKeyed = false;
+            int keyedLowSatIdx = -1;
+            int featherLowSatIdx = -1;
             for (int k = 0; k < count; k++) {
                 float dY = pY - targetY[k];
                 float dCb = pCb - targetCb[k];
                 float dCr = pCr - targetCr[k];
-                float dist = (float) Math.sqrt((dY * dY) + (4.0f * dCb * dCb) + (4.0f * dCr * dCr));
+                float cw = chromaWeights[k];
+                float dist = (float) Math.sqrt((dY * dY) + (cw * dCb * dCb) + (cw * dCr * dCr));
                 float threshold = thresholds[k];
+                float effectiveFeather = featherBand;
+                if (lowSatWeights[k] > 0.25f) {
+                    effectiveFeather = Math.max(effectiveFeather, lowSatWeights[k] * Math.max(8.0f, threshold * 0.30f));
+                }
                 if (dist <= threshold) {
                     minAlpha = 0;
                     isKeyed = true;
+                    if (lowSatWeights[k] > 0.25f) {
+                        keyedLowSatIdx = k;
+                    }
                     break;
-                } else if (featherBand > 0.0f && dist < threshold + featherBand) {
-                    float t = (dist - threshold) / featherBand;
+                } else if (effectiveFeather > 0.0f && dist < threshold + effectiveFeather) {
+                    float t = (dist - threshold) / effectiveFeather;
                     float smooth = t * t * (3.0f - (2.0f * t));
                     int candidateAlpha = (int) (iAlpha * smooth);
                     if (candidateAlpha < minAlpha) {
                         minAlpha = candidateAlpha;
+                        if (lowSatWeights[k] > 0.25f) {
+                            featherLowSatIdx = k;
+                        }
                     }
                 }
             }
             if (minAlpha != iAlpha) {
-                iArr[i3] = Color.argb(minAlpha, iRed, iGreen, iBlue);
+                int outR = iRed;
+                int outG = iGreen;
+                int outB = iBlue;
+                if (minAlpha > 0 && featherLowSatIdx >= 0 && iAlpha > 0) {
+                    float a = Math.max(0.08f, minAlpha / (float) iAlpha);
+                    float invA = 1.0f / a;
+                    float oneMinusA = 1.0f - a;
+                    outR = Math.max(0, Math.min(255, Math.round((iRed - (oneMinusA * targetR[featherLowSatIdx])) * invA)));
+                    outG = Math.max(0, Math.min(255, Math.round((iGreen - (oneMinusA * targetG[featherLowSatIdx])) * invA)));
+                    outB = Math.max(0, Math.min(255, Math.round((iBlue - (oneMinusA * targetB[featherLowSatIdx])) * invA)));
+                }
+                iArr[i3] = Color.argb(minAlpha, outR, outG, outB);
+            }
+            if (needKeyMap) {
+                if (isKeyed) {
+                    keyedFlags[i3] = (byte) (keyedLowSatIdx >= 0 ? 2 : 1);
+                    if (dominantLowSat != null) {
+                        dominantLowSat[i3] = keyedLowSatIdx;
+                    }
+                } else if (dominantLowSat != null) {
+                    dominantLowSat[i3] = featherLowSatIdx;
+                }
             }
             if (needSpatialFeather) {
-                keyed[i3] = isKeyed;
                 postAlpha[i3] = minAlpha;
             }
         }
 
+        // Anti-aliased edge defringe & color decontamination for low-saturation targets (white/black/grey)
+        if (hasLowSatTarget && keyedFlags != null && dominantLowSat != null) {
+            int cap = 4096;
+            int updateCount = 0;
+            int[] updateIdx = new int[cap];
+            int[] updateColor = new int[cap];
+
+            for (int y = 0; y < height; y++) {
+                int rowOffset = y * width;
+                for (int x = 0; x < width; x++) {
+                    int idx = rowOffset + x;
+                    if (keyedFlags[idx] != 0) {
+                        continue;
+                    }
+                    int pixel = iArr[idx];
+                    int curAlpha = Color.alpha(pixel);
+                    if (curAlpha == 0) {
+                        continue;
+                    }
+
+                    // Check if within 2px of a pixel keyed by a low-saturation target
+                    int targetIdx = -1;
+                    int minKeyDistSq = 99;
+                    int y0 = Math.max(0, y - 2);
+                    int y1 = Math.min(height - 1, y + 2);
+                    int x0 = Math.max(0, x - 2);
+                    int x1 = Math.min(width - 1, x + 2);
+                    for (int ny = y0; ny <= y1; ny++) {
+                        int nRow = ny * width;
+                        int dy = ny - y;
+                        for (int nx = x0; nx <= x1; nx++) {
+                            int nIdx = nRow + nx;
+                            if (keyedFlags[nIdx] == 2) {
+                                int dx = nx - x;
+                                int dSq = (dx * dx) + (dy * dy);
+                                if (dSq < minKeyDistSq) {
+                                    minKeyDistSq = dSq;
+                                    targetIdx = dominantLowSat[nIdx];
+                                    if (dSq == 1) {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if (minKeyDistSq == 1) {
+                            break;
+                        }
+                    }
+                    if (targetIdx < 0) {
+                        continue;
+                    }
+
+                    float bR = targetR[targetIdx];
+                    float bG = targetG[targetIdx];
+                    float bB = targetB[targetIdx];
+                    float pR = Color.red(pixel);
+                    float pG = Color.green(pixel);
+                    float pB = Color.blue(pixel);
+                    float pbR = pR - bR;
+                    float pbG = pG - bG;
+                    float pbB = pB - bB;
+                    float distPBSq = (pbR * pbR) + (pbG * pbG) + (pbB * pbB);
+                    float distPB = (float) Math.sqrt(distPBSq);
+
+                    // Pick the strongest opaque interior foreground neighbor furthest from background B
+                    int bestNeighbor = 0;
+                    float bestDistNBSq = 0.0f;
+                    float bestNBR = 0.0f;
+                    float bestNBG = 0.0f;
+                    float bestNBB = 0.0f;
+                    for (int ny = y0; ny <= y1; ny++) {
+                        int nRow = ny * width;
+                        for (int nx = x0; nx <= x1; nx++) {
+                            if (nx == x && ny == y) {
+                                continue;
+                            }
+                            int nIdx = nRow + nx;
+                            if (keyedFlags[nIdx] != 0) {
+                                continue;
+                            }
+                            int np = iArr[nIdx];
+                            if (Color.alpha(np) < 220) {
+                                continue;
+                            }
+                            float nbR = Color.red(np) - bR;
+                            float nbG = Color.green(np) - bG;
+                            float nbB = Color.blue(np) - bB;
+                            float dNBSq = (nbR * nbR) + (nbG * nbG) + (nbB * nbB);
+                            if (dNBSq > bestDistNBSq) {
+                                bestDistNBSq = dNBSq;
+                                bestNBR = nbR;
+                                bestNBG = nbG;
+                                bestNBB = nbB;
+                                bestNeighbor = np;
+                            }
+                        }
+                    }
+
+                    if (bestNeighbor == 0 || bestDistNBSq < 784.0f) {
+                        continue;
+                    }
+                    float distNB = (float) Math.sqrt(bestDistNBSq);
+                    if (distNB <= distPB * 1.12f) {
+                        continue;
+                    }
+
+                    float dot = (pbR * bestNBR) + (pbG * bestNBG) + (pbB * bestNBB);
+                    if (dot <= 0.0f) {
+                        continue;
+                    }
+                    float alphaEst = dot / bestDistNBSq;
+                    if (alphaEst >= 0.92f) {
+                        continue;
+                    }
+                    // For 2px-away pixels, only defringe clear pale halo fringes
+                    if (minKeyDistSq > 2 && alphaEst > 0.65f) {
+                        continue;
+                    }
+                    if (alphaEst < 0.0f) {
+                        alphaEst = 0.0f;
+                    }
+                    float projR = alphaEst * bestNBR;
+                    float projG = alphaEst * bestNBG;
+                    float projB = alphaEst * bestNBB;
+                    float errR = pbR - projR;
+                    float errG = pbG - projG;
+                    float errB = pbB - projB;
+                    float perpDist = (float) Math.sqrt((errR * errR) + (errG * errG) + (errB * errB));
+                    float maxPerp = Math.max(18.0f, 0.25f * distNB);
+                    if (perpDist > maxPerp) {
+                        continue;
+                    }
+
+                    int outAlpha = Math.round(curAlpha * alphaEst);
+                    if (outAlpha <= 4) {
+                        if (updateCount == updateIdx.length) {
+                            int newCap = updateIdx.length * 2;
+                            int[] nIdxArr = new int[newCap];
+                            int[] nColArr = new int[newCap];
+                            System.arraycopy(updateIdx, 0, nIdxArr, 0, updateCount);
+                            System.arraycopy(updateColor, 0, nColArr, 0, updateCount);
+                            updateIdx = nIdxArr;
+                            updateColor = nColArr;
+                        }
+                        updateIdx[updateCount] = idx;
+                        updateColor[updateCount] = 0;
+                        updateCount++;
+                    } else {
+                        float aClamped = Math.max(0.08f, alphaEst);
+                        float invA = 1.0f / aClamped;
+                        float oneMinusA = 1.0f - aClamped;
+                        int unR = Math.max(0, Math.min(255, Math.round((pR - (oneMinusA * bR)) * invA)));
+                        int unG = Math.max(0, Math.min(255, Math.round((pG - (oneMinusA * bG)) * invA)));
+                        int unB = Math.max(0, Math.min(255, Math.round((pB - (oneMinusA * bB)) * invA)));
+                        // Gently pull very noisy low-alpha pixels toward the clean neighbor color
+                        float neighborBlend = alphaEst < 0.35f ? (0.35f - alphaEst) / 0.35f * 0.65f : 0.0f;
+                        int outR = Math.round((unR * (1.0f - neighborBlend)) + (Color.red(bestNeighbor) * neighborBlend));
+                        int outG = Math.round((unG * (1.0f - neighborBlend)) + (Color.green(bestNeighbor) * neighborBlend));
+                        int outB = Math.round((unB * (1.0f - neighborBlend)) + (Color.blue(bestNeighbor) * neighborBlend));
+                        if (updateCount == updateIdx.length) {
+                            int newCap = updateIdx.length * 2;
+                            int[] nIdxArr = new int[newCap];
+                            int[] nColArr = new int[newCap];
+                            System.arraycopy(updateIdx, 0, nIdxArr, 0, updateCount);
+                            System.arraycopy(updateColor, 0, nColArr, 0, updateCount);
+                            updateIdx = nIdxArr;
+                            updateColor = nColArr;
+                        }
+                        updateIdx[updateCount] = idx;
+                        updateColor[updateCount] = Color.argb(outAlpha, outR, outG, outB);
+                        updateCount++;
+                    }
+                }
+            }
+
+            for (int u = 0; u < updateCount; u++) {
+                int idx = updateIdx[u];
+                int col = updateColor[u];
+                iArr[idx] = col;
+                if (needSpatialFeather) {
+                    postAlpha[idx] = Color.alpha(col);
+                }
+            }
+        }
+
         if (needSpatialFeather) {
-            int radius = Math.max(1, Math.round(smoothLevel * getRenderScaleF() * 0.5f));
+            int radius = Math.max(1, Math.min(8, Math.round(smoothLevel * 0.5f)));
             radius = Math.min(radius, Math.max(1, Math.min(width, height) / 8));
             int winSize = (radius * 2) + 1;
             int[] horizAlpha = new int[totalPixels];
@@ -599,7 +855,7 @@ public class ShapeComponent extends AbstractComponent {
                 for (int dx = -radius; dx <= radius; dx++) {
                     int sx = dx < 0 ? 0 : (dx >= width ? width - 1 : dx);
                     sumA += postAlpha[rowOffset + sx];
-                    if (keyed[rowOffset + sx]) {
+                    if (keyedFlags[rowOffset + sx] != 0) {
                         sumK++;
                     }
                 }
@@ -611,10 +867,10 @@ public class ShapeComponent extends AbstractComponent {
                     int outIdx = rowOffset + (outX < 0 ? 0 : outX);
                     int inIdx = rowOffset + (inX >= width ? width - 1 : inX);
                     sumA += postAlpha[inIdx] - postAlpha[outIdx];
-                    if (keyed[inIdx]) {
+                    if (keyedFlags[inIdx] != 0) {
                         sumK++;
                     }
-                    if (keyed[outIdx]) {
+                    if (keyedFlags[outIdx] != 0) {
                         sumK--;
                     }
                 }
@@ -631,7 +887,7 @@ public class ShapeComponent extends AbstractComponent {
                 }
                 for (int y = 0; y < height; y++) {
                     int idx = (y * width) + x;
-                    if (sumK > 0 && !keyed[idx]) {
+                    if (sumK > 0 && keyedFlags[idx] == 0) {
                         int curAlpha = postAlpha[idx];
                         if (curAlpha > 0) {
                             int blurred = (sumA + (winSize / 2)) / winSize;
@@ -832,19 +1088,74 @@ public class ShapeComponent extends AbstractComponent {
     }
 
     private void invalidateParent() {
-        if (Build.VERSION.SDK_INT >= 19 || getParent() == null) {
-            return;
+        if (getParent() != null && (Build.VERSION.SDK_INT < 19 || this.isClipped || parentHasClipping())) {
+            ((View) getParent()).invalidate();
         }
-        ((textContainer) getParent()).invalidate();
+    }
+
+    private boolean parentHasClipping() {
+        if (!(getParent() instanceof textContainer)) {
+            return false;
+        }
+        return textContainer.ClippingRelationshipEngine.hasAnyClipping((textContainer) getParent());
+    }
+
+    private float computeWorkingCacheScale() {
+        if (this.renderMode) {
+            return Math.max(0.1f, this.renderScaleF);
+        }
+        float maxDisplay = Math.max(1.0f, Math.max(this.width_f, this.height_f));
+        float desiredMax = maxDisplay;
+        if (validImage(this.currBitmap)) {
+            float srcRegionW = Math.max(1.0f, this.currBitmap.getWidth() * (this.bitmapPortion.width() / 100.0f));
+            float srcRegionH = Math.max(1.0f, this.currBitmap.getHeight() * (this.bitmapPortion.height() / 100.0f));
+            float maxSrc = Math.max(srcRegionW, srcRegionH);
+            desiredMax = Math.max(maxDisplay, maxSrc);
+        }
+        if (maxDisplay > MAX_WORKING_CACHE_DIM) {
+            desiredMax = Math.min(maxDisplay, MAX_DISPLAY_CACHE_DIM);
+        } else {
+            desiredMax = Math.min(desiredMax, MAX_WORKING_CACHE_DIM);
+        }
+        return Math.max(0.1f, desiredMax / maxDisplay);
+    }
+
+    private int computeSafeInSampleSize(int srcW, int srcH, int targetW, int targetH) {
+        int sample = Math.max(1, commonFuncs.getInSampleSize(srcW, srcH, Math.max(1, targetW), Math.max(1, targetH)));
+        if (!this.renderMode) {
+            while (Math.max(srcW, srcH) / sample > MAX_SOURCE_DECODE_DIM && sample < 32) {
+                sample *= 2;
+            }
+        }
+        return sample;
+    }
+
+    private void recycleQuietly(Bitmap bitmap) {
+        if (bitmap != null && !bitmap.isRecycled()) {
+            bitmap.recycle();
+        }
     }
 
     private void loadTexture() {
         if (this.textureSrc.getSourceType() == ImageSource.SourceType.local_file) {
             try {
                 int[] dimensionsFromPath = commonFuncs.getDimensionsFromPath(this.textureSrc.getPath());
-                dimensionsFromPath[0] = (int) (dimensionsFromPath[0] * (this.renderMode ? this.texturePortion.width() / 100.0f : 1.0f));
-                dimensionsFromPath[1] = (int) (dimensionsFromPath[1] * (this.renderMode ? this.texturePortion.height() / 100.0f : 1.0f));
-                this.textureBmb = commonFuncs.cropRotBitmap(commonFuncs.getBitmapFromPath(this.textureSrc.getPath(), commonFuncs.getInSampleSize(dimensionsFromPath[0], dimensionsFromPath[1], (int) (this.width_f * getRenderScaleF()), (int) (this.height_f * getRenderScaleF()))), this.texturePortion, this.textureInRot, this.textureFlipH, this.textureFlipV);
+                int rawW = Math.max(1, dimensionsFromPath[0]);
+                int rawH = Math.max(1, dimensionsFromPath[1]);
+                float effW = rawW * (this.renderMode ? this.texturePortion.width() / 100.0f : 1.0f);
+                float effH = rawH * (this.renderMode ? this.texturePortion.height() / 100.0f : 1.0f);
+                int targetW;
+                int targetH;
+                if (this.renderMode) {
+                    targetW = Math.max(1, (int) (this.width_f * getRenderScaleF()));
+                    targetH = Math.max(1, (int) (this.height_f * getRenderScaleF()));
+                } else {
+                    float scale = computeWorkingCacheScale();
+                    targetW = Math.max(1, Math.min(MAX_WORKING_CACHE_DIM, (int) Math.max(this.width_f * scale, Math.min(effW, MAX_WORKING_CACHE_DIM))));
+                    targetH = Math.max(1, Math.min(MAX_WORKING_CACHE_DIM, (int) Math.max(this.height_f * scale, Math.min(effH, MAX_WORKING_CACHE_DIM))));
+                }
+                int inSample = computeSafeInSampleSize((int) effW, (int) effH, targetW, targetH);
+                this.textureBmb = commonFuncs.cropRotBitmap(commonFuncs.getBitmapFromPath(this.textureSrc.getPath(), inSample), this.texturePortion, this.textureInRot, this.textureFlipH, this.textureFlipV);
             } catch (Exception unused) {
                 this.textureBmb = null;
             }
@@ -1111,6 +1422,7 @@ public class ShapeComponent extends AbstractComponent {
         if (!bundle.getBoolean(appStateConstants.OBJECT_GEOMETRY_ONLY)) {
             this.hidden = !z && bundle.getBoolean(appStateConstants.OBJECT_HIDDEN);
             this.locked = !z && bundle.getBoolean(appStateConstants.OBJECT_LOCKED);
+            this.isClipped = !z && bundle.getBoolean(appStateConstants.OBJECT_CLIPPED, false);
             setShadow(bundle.getBoolean(appStateConstants.SHAPE_SHADOW_ENABLED), Float.valueOf(bundle.getString(appStateConstants.SHAPE_SHADOW_RADIUS)).floatValue(), bundle.getInt(appStateConstants.SHAPE_SHADOW_DX), bundle.getInt(appStateConstants.SHAPE_SHADOW_DY), bundle.getInt(appStateConstants.SHAPE_SHADOW_COLOR));
             setInnerShadow(bundle.getBoolean(appStateConstants.SHAPE_INNER_ENABLED), bundle.getInt(appStateConstants.SHAPE_INNER_RADIUS), bundle.getInt(appStateConstants.SHAPE_INNER_DX), bundle.getInt(appStateConstants.SHAPE_INNER_DY), bundle.getInt(appStateConstants.SHAPE_INNER_COLOR));
             setEmboss(bundle.getBoolean(appStateConstants.SHAPE_EMBOSS_ENABLED, isEmbossEnabled()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_LIGHT_ANGLE, getEmbossLightAngle()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_INTENSITY, getEmbossIntensity()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_AMBIENT, getEmbossAmbient()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_HARDNESS, getEmbossHardness()), bundle.getInt(appStateConstants.SHAPE_EMBOSS_BEVEL, getEmbossBevel()));
@@ -1311,7 +1623,11 @@ public class ShapeComponent extends AbstractComponent {
             return 0;
         }
         Bitmap bitmap = this.bitmap_cache;
-        return bitmap.getPixel(Math.min(i, bitmap.getWidth() - 1), Math.min(i2, this.bitmap_cache.getHeight() - 1));
+        float sx = this.width_f > 0.0f ? bitmap.getWidth() / this.width_f : 1.0f;
+        float sy = this.height_f > 0.0f ? bitmap.getHeight() / this.height_f : 1.0f;
+        int px = Math.max(0, Math.min((int) (i * sx), bitmap.getWidth() - 1));
+        int py = Math.max(0, Math.min((int) (i2 * sy), bitmap.getHeight() - 1));
+        return bitmap.getPixel(px, py);
     }
 
     public int getColorOverlayColor() {
@@ -1622,6 +1938,47 @@ public class ShapeComponent extends AbstractComponent {
         return this.hidden;
     }
 
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public boolean isLayerHidden() {
+        return this.hidden;
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public void getLocalRenderBounds(RectF rectF, boolean includeOuterShadow) {
+        rectF.set(0.0f, 0.0f, this.width_f, this.height_f);
+        if (this.perspectiveEnabled && !this.tempDisablePerspective) {
+            rectF.union(this.perspectivePoint1.x * this.width_f, this.perspectivePoint1.y * this.height_f);
+            rectF.union(this.perspectivePoint2.x * this.width_f, this.perspectivePoint2.y * this.height_f);
+            rectF.union(this.perspectivePoint3.x * this.width_f, this.perspectivePoint3.y * this.height_f);
+            rectF.union(this.perspectivePoint4.x * this.width_f, this.perspectivePoint4.y * this.height_f);
+        }
+        if (this.strokeEnabled) {
+            rectF.inset(-this.strokeRadius, -this.strokeRadius);
+        }
+        if (includeOuterShadow && this.shadow_enabled.booleanValue()) {
+            int pad = this.strokeEnabled ? this.shadow_padding + this.strokeRadius : this.shadow_padding;
+            rectF.union(this.shadow_dx - pad, this.shadow_dy - pad, this.width_f + this.shadow_dx + pad, this.height_f + this.shadow_dy + pad);
+        }
+        if (this.threeDEnabled) {
+            float depthPad = Math.max(1, commonFuncs.dpToPxInt(this.threeDDepth));
+            rectF.inset(-depthPad, -depthPad);
+        }
+        if (this.RotationX != 0 || this.RotationY != 0) {
+            float margin = Math.max(this.width_f, this.height_f) * 0.25f;
+            rectF.inset(-margin, -margin);
+        }
+    }
+
+    @Override // com.imaginstudio.imagetools.pixellab.AbstractComponent
+    public void drawSelectionOverlay(Canvas canvas) {
+        if (!this.isSelected || this.renderMode || this.hidden) {
+            return;
+        }
+        canvas.drawRect(0.0f, 0.0f, this.width_f, this.height_f, this.paintSelectedBorder);
+        canvas.drawRect(0.0f, 0.0f, this.width_f, this.height_f, this.paintSelected);
+        drawHandles(canvas);
+    }
+
     public boolean isLocked() {
         return this.locked;
     }
@@ -1682,13 +2039,14 @@ public class ShapeComponent extends AbstractComponent {
             try {
                 String[] list = getContext().getAssets().list(this.imgSource.getPath());
                 int iMax = (int) (Math.max(this.width_f, this.height_f) * getRenderScaleF());
+                int targetMax = this.renderMode ? iMax : Math.min(MAX_WORKING_CACHE_DIM, Math.max(iMax, 512));
                 String str = list[0];
                 for (String str2 : list) {
                     if (!str2.contains("thumb")) {
                         int[] dimensionsFromAssets = commonFuncs.getDimensionsFromAssets(this.imgSource.getPath() + "/" + str2, getContext());
                         dimensionsFromAssets[0] = (int) (dimensionsFromAssets[0] * (this.renderMode ? this.bitmapPortion.width() / 100.0f : 1.0f));
                         dimensionsFromAssets[1] = (int) (dimensionsFromAssets[1] * (this.renderMode ? this.bitmapPortion.height() / 100.0f : 1.0f));
-                        if (Math.max(dimensionsFromAssets[0], dimensionsFromAssets[1]) >= iMax) {
+                        if (Math.max(dimensionsFromAssets[0], dimensionsFromAssets[1]) >= targetMax) {
                             str = str2;
                             break;
                         }
@@ -1701,9 +2059,20 @@ public class ShapeComponent extends AbstractComponent {
         } else if (this.imgSource.getSourceType() == ImageSource.SourceType.local_file) {
             try {
                 int[] dimensionsFromPath = commonFuncs.getDimensionsFromPath(this.imgSource.getPath());
-                dimensionsFromPath[0] = (int) (dimensionsFromPath[0] * (this.renderMode ? this.bitmapPortion.width() / 100.0f : 1.0f));
-                dimensionsFromPath[1] = (int) (dimensionsFromPath[1] * (this.renderMode ? this.bitmapPortion.height() / 100.0f : 1.0f));
-                this.currBitmap = commonFuncs.getBitmapFromPath(this.imgSource.getPath(), commonFuncs.getInSampleSize(dimensionsFromPath[0], dimensionsFromPath[1], (int) (this.width_f * getRenderScaleF()), (int) (this.height_f * getRenderScaleF())));
+                int rawW = Math.max(1, dimensionsFromPath[0]);
+                int rawH = Math.max(1, dimensionsFromPath[1]);
+                int effW = Math.max(1, (int) (rawW * (this.renderMode ? this.bitmapPortion.width() / 100.0f : 1.0f)));
+                int effH = Math.max(1, (int) (rawH * (this.renderMode ? this.bitmapPortion.height() / 100.0f : 1.0f)));
+                int targetW;
+                int targetH;
+                if (this.renderMode) {
+                    targetW = Math.max(1, (int) (this.width_f * getRenderScaleF()));
+                    targetH = Math.max(1, (int) (this.height_f * getRenderScaleF()));
+                } else {
+                    targetW = Math.max(1, (int) Math.max(this.width_f, Math.min(effW, MAX_WORKING_CACHE_DIM)));
+                    targetH = Math.max(1, (int) Math.max(this.height_f, Math.min(effH, MAX_WORKING_CACHE_DIM)));
+                }
+                this.currBitmap = commonFuncs.getBitmapFromPath(this.imgSource.getPath(), computeSafeInSampleSize(effW, effH, targetW, targetH));
             } catch (Exception unused2) {
                 this.currBitmap = null;
             }
@@ -1755,11 +2124,20 @@ public class ShapeComponent extends AbstractComponent {
         }
         if (validImage(this.currBitmap)) {
             if (this.need_redraw && this.dragID == -1) {
-                this.bitmap_cache = Bitmap.createBitmap((int) (this.width_f * getRenderScaleF()), (int) (this.height_f * getRenderScaleF()), Bitmap.Config.ARGB_8888);
-                this.tmpCanvas = new Canvas();
+                float cacheScale = computeWorkingCacheScale();
+                int cacheW = Math.max(1, Math.round(this.width_f * cacheScale));
+                int cacheH = Math.max(1, Math.round(this.height_f * cacheScale));
+                float effCacheScaleX = cacheW / Math.max(1.0f, this.width_f);
+                float effCacheScaleY = cacheH / Math.max(1.0f, this.height_f);
+                float effCacheScale = Math.min(effCacheScaleX, effCacheScaleY);
+                Bitmap oldCache = this.bitmap_cache;
+                this.bitmap_cache = Bitmap.createBitmap(cacheW, cacheH, Bitmap.Config.ARGB_8888);
+                if (oldCache != null && oldCache != this.bitmap_cache) {
+                    recycleQuietly(oldCache);
+                }
                 this.tmpCanvas.setBitmap(this.bitmap_cache);
                 this.tmpCanvas.save();
-                this.tmpCanvas.scale(getRenderScaleF(), getRenderScaleF());
+                this.tmpCanvas.scale(effCacheScaleX, effCacheScaleY);
                 this.paint.setFilterBitmap(true);
                 this.paint.setDither(true);
                 this.boundsToDraw = new RectF(0.0f, 0.0f, this.width_f, this.height_f);
@@ -1814,13 +2192,17 @@ public class ShapeComponent extends AbstractComponent {
                 if (this.renderMode) {
                     this.currBitmap = null;
                 }
+                // Step 1: Compute base alpha silhouette FIRST (run Erase Color before Texture)
+                if (this.removeColorEnabled) {
+                    MakeTransparent(this.bitmap_cache);
+                }
+                // Step 2: Fill Texture strictly inside the base alpha silhouette using SRC_IN
+                // (never apply Erase Color to the texture photo itself)
                 if (this.textureSrc.checkValid() && this.textureBmb == null) {
                     loadTexture();
                 }
                 if (this.textureBmb != null && this.textureSrc.checkValid()) {
-                    this.tmpCanvas.setBitmap(null);
-                    this.tmpCanvas = new Canvas();
-                    Bitmap bitmapExtractAlpha = this.bitmap_cache.extractAlpha();
+                    this.tmpCanvas.setBitmap(this.bitmap_cache);
                     BitmapShader bitmapShader = new BitmapShader(this.textureBmb, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
                     Matrix matrix2 = new Matrix();
                     float width = this.width_f / this.textureBmb.getWidth();
@@ -1828,32 +2210,44 @@ public class ShapeComponent extends AbstractComponent {
                     if (this.textureMaintainAspect) {
                         matrix2.preScale(width, height);
                     } else {
-                        matrix2.preScale(Math.min(width, height), Math.min(width, height));
+                        float minScale = Math.min(width, height);
+                        matrix2.preScale(minScale, minScale);
                     }
-                    float f4 = this.renderScaleF;
                     int i4 = this.textureScale;
-                    matrix2.postScale((i4 * f4) / 10.0f, (f4 * i4) / 10.0f);
+                    matrix2.postScale((i4 * effCacheScaleX) / 10.0f, (i4 * effCacheScaleY) / 10.0f);
                     bitmapShader.setLocalMatrix(matrix2);
-                    Paint paint3 = new Paint(this.paint);
+                    Paint paint3 = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
                     paint3.setFilterBitmap(true);
                     paint3.setShader(bitmapShader);
-                    this.tmpCanvas.setBitmap(this.bitmap_cache);
-                    this.tmpCanvas.drawBitmap(bitmapExtractAlpha, 0.0f, 0.0f, paint3);
-                }
-                if (this.removeColorEnabled) {
-                    MakeTransparent(this.bitmap_cache);
+                    paint3.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_IN));
+                    this.tmpCanvas.drawRect(0.0f, 0.0f, this.bitmap_cache.getWidth(), this.bitmap_cache.getHeight(), paint3);
+                    paint3.setXfermode(null);
                 }
                 if (getStrokeEnabled()) {
-                    this.bitmap_stroke = updateStroke(this.bitmap_cache, getRenderScaleF());
+                    float strokeDim = Math.max(1.0f, Math.max(this.width_f + (this.strokeRadius * 2), this.height_f + (this.strokeRadius * 2)));
+                    float strokeScale = this.renderMode ? getRenderScaleF() : Math.max(1.0f, Math.min(effCacheScale, MAX_EFFECT_CACHE_DIM / strokeDim));
+                    Bitmap oldStroke = this.bitmap_stroke;
+                    this.bitmap_stroke = updateStroke(this.bitmap_cache, strokeScale);
+                    if (oldStroke != null && oldStroke != this.bitmap_stroke) {
+                        recycleQuietly(oldStroke);
+                    }
                 }
                 if (this.shadow_enabled.booleanValue()) {
+                    int totalPad = this.strokeEnabled ? this.shadow_padding + this.strokeRadius : this.shadow_padding;
+                    float shadowDim = Math.max(1.0f, Math.max(this.width_f + (totalPad * 2), this.height_f + (totalPad * 2)));
+                    float shadowScale = this.renderMode ? getRenderScaleF() : Math.max(1.0f, Math.min(effCacheScale, MAX_EFFECT_CACHE_DIM / shadowDim));
+                    Bitmap oldShadow = this.bitmap_shadow;
                     if (!getStrokeEnabled() || (bitmap = this.bitmap_stroke) == null) {
-                        this.bitmap_shadow = updateShadow(this.bitmap_cache, getRenderScaleF());
+                        this.bitmap_shadow = updateShadow(this.bitmap_cache, shadowScale);
                     } else {
-                        this.bitmap_shadow = updateShadow(bitmap, getRenderScaleF());
+                        this.bitmap_shadow = updateShadow(bitmap, shadowScale);
+                    }
+                    if (oldShadow != null && oldShadow != this.bitmap_shadow) {
+                        recycleQuietly(oldShadow);
                     }
                 }
                 if (this.colorOverlayEnabled) {
+                    this.tmpCanvas.setBitmap(this.bitmap_cache);
                     Paint paint4 = new Paint(1);
                     Rect rect2 = new Rect(0, 0, this.bitmap_cache.getWidth(), this.bitmap_cache.getHeight());
                     int i6 = this.colorOverlayFillType;
@@ -1866,20 +2260,32 @@ public class ShapeComponent extends AbstractComponent {
                     this.tmpCanvas.drawRect(rect2, paint4);
                 }
                 if (this.shadow_inner_enabled.booleanValue()) {
-                    this.bitmap_inner_shadow = updateInnerShadow(this.bitmap_cache, getRenderScaleF());
+                    Bitmap oldInner = this.bitmap_inner_shadow;
+                    this.bitmap_inner_shadow = updateInnerShadow(this.bitmap_cache, effCacheScale);
+                    if (oldInner != null && oldInner != this.bitmap_inner_shadow) {
+                        recycleQuietly(oldInner);
+                    }
                 }
                 if (this.EmbossEnabled) {
-                    this.bitmap_emboss = EmbossImage(this.bitmap_cache, getRenderScaleF(), false);
+                    Bitmap oldEmboss = this.bitmap_emboss;
+                    this.bitmap_emboss = EmbossImage(this.bitmap_cache, effCacheScale, false);
+                    if (oldEmboss != null && oldEmboss != this.bitmap_emboss) {
+                        recycleQuietly(oldEmboss);
+                    }
                 }
                 if (this.threeDEnabled) {
-                    this.bitmap_3d_cache = EmbossImage(this.bitmap_cache, getRenderScaleF(), true);
+                    Bitmap old3d = this.bitmap_3d_cache;
+                    this.bitmap_3d_cache = EmbossImage(this.bitmap_cache, effCacheScale, true);
+                    if (old3d != null && old3d != this.bitmap_3d_cache) {
+                        recycleQuietly(old3d);
+                    }
                 }
                 this.need_redraw = false;
             }
             if (!this.hidden && validImage(this.bitmap_cache)) {
                 this.paint.setFilterBitmap(true);
                 this.paint.setDither(true);
-                if (this.shadow_enabled.booleanValue() && (i3 = this.dragID) != 0 && i3 != 3 && i3 != 2) {
+                if (!this.suppressShadowForClip && this.shadow_enabled.booleanValue() && (i3 = this.dragID) != 0 && i3 != 3 && i3 != 2 && validImage(this.bitmap_shadow)) {
                     Paint paint5 = new Paint();
                     paint5.setColorFilter(new PorterDuffColorFilter(solidColor(this.shadow_color), PorterDuff.Mode.SRC_ATOP));
                     paint5.setAlpha(Color.alpha(this.shadow_color));
@@ -1913,6 +2319,11 @@ public class ShapeComponent extends AbstractComponent {
                         canvas.save();
                         applyCamera(canvas, camera);
                     }
+                }
+                if (this.shadowOnlyForClip) {
+                    canvas.restore();
+                    canvas.restore();
+                    return;
                 }
                 if (this.threeDEnabled) {
                     Paint paint6 = new Paint();
@@ -1987,8 +2398,8 @@ public class ShapeComponent extends AbstractComponent {
                     int i13 = this.strokeRadius;
                     canvas.drawBitmap(bitmap3, (Rect) null, new RectF(-i13, -i13, this.width_f + i13, this.height_f + i13), paint8);
                 }
-                canvas.setDrawFilter(new PaintFlagsDrawFilter(0, 3));
-                Paint paint9 = new Paint(2);
+                canvas.setDrawFilter(new PaintFlagsDrawFilter(0, Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG));
+                Paint paint9 = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
                 paint9.setFilterBitmap(true);
                 paint9.setDither(true);
                 paint9.setAntiAlias(true);
@@ -2006,7 +2417,7 @@ public class ShapeComponent extends AbstractComponent {
                     canvas.drawBitmap(this.bitmap_inner_shadow, (Rect) null, rectF5, paint10);
                 }
             }
-        } else if (!this.hidden) {
+        } else if (!this.hidden && !this.shadowOnlyForClip) {
             Paint paint11 = new Paint(1);
             paint11.setColor(Color.parseColor("#f44336"));
             canvas.drawRect(rectF2, paint11);
@@ -2021,7 +2432,7 @@ public class ShapeComponent extends AbstractComponent {
         }
         canvas.restore();
         canvas.restore();
-        if (!this.isSelected || this.renderMode || this.hidden) {
+        if (this.shadowOnlyForClip || this.suppressSelectionOverlay || !this.isSelected || this.renderMode || this.hidden) {
             return;
         }
         canvas.drawRect(0.0f, 0.0f, this.width_f, this.height_f, this.paintSelectedBorder);
@@ -2129,6 +2540,7 @@ public class ShapeComponent extends AbstractComponent {
         bundle.putInt(appStateConstants.SHAPE_IMAGE_SHAPE_TYPE, this.shapeType);
         bundle.putBoolean(appStateConstants.OBJECT_HIDDEN, this.hidden && !this.tmpHidden);
         bundle.putBoolean(appStateConstants.OBJECT_LOCKED, this.locked);
+        bundle.putBoolean(appStateConstants.OBJECT_CLIPPED, this.isClipped);
         bundle.putBoolean(appStateConstants.SHAPE_IMAGE_SRC_V2, true);
         bundle.putBundle(appStateConstants.SHAPE_IMAGE_SRC, this.imgSource.toBundle());
         bundle.putBundle(appStateConstants.SHAPE_IMAGE_CROP_INFO, CropInfo.makeBundle(getBitmapPortion(false), getBitmapInRotation(), isBitmapCircularCrop(), this.flipHor, this.flipVer));
@@ -2406,6 +2818,9 @@ public class ShapeComponent extends AbstractComponent {
         this.hidden = z;
         if (z2 != this.hidden) {
             invalidate();
+            if (getParent() instanceof View) {
+                ((View) getParent()).invalidate();
+            }
         }
     }
 
@@ -2624,11 +3039,17 @@ public class ShapeComponent extends AbstractComponent {
 
     void unloadBitmaps() {
         this.textureBmb = null;
+        recycleQuietly(this.bitmap_cache);
         this.bitmap_cache = null;
+        recycleQuietly(this.bitmap_shadow);
         this.bitmap_shadow = null;
+        recycleQuietly(this.bitmap_inner_shadow);
         this.bitmap_inner_shadow = null;
+        recycleQuietly(this.bitmap_emboss);
         this.bitmap_emboss = null;
+        recycleQuietly(this.bitmap_stroke);
         this.bitmap_stroke = null;
+        recycleQuietly(this.bitmap_3d_cache);
         this.bitmap_3d_cache = null;
         this.currBitmap = null;
         this.need_redraw = true;
@@ -2643,7 +3064,7 @@ public class ShapeComponent extends AbstractComponent {
         paint.setDither(true);
         paint.setAntiAlias(true);
         paint.setFilterBitmap(true);
-        float fMax = Math.max(0.1f, this.shadow_inner_radius * f);
+        float fMax = Math.min(100.0f, Math.max(0.1f, this.shadow_inner_radius * f));
         canvas.drawColor(ViewCompat.MEASURED_STATE_MASK);
         paint.setMaskFilter(new BlurMaskFilter(fMax, BlurMaskFilter.Blur.NORMAL));
         paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.SRC_OUT));
@@ -2655,12 +3076,14 @@ public class ShapeComponent extends AbstractComponent {
         canvas2.drawBitmap(bitmapExtractAlpha, new Rect(0, 0, bitmapExtractAlpha.getWidth(), bitmapExtractAlpha.getHeight()), new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight()), paint);
         paint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
         canvas2.drawBitmap(bitmapCreateBitmap, new Rect(0, 0, bitmapCreateBitmap.getWidth(), bitmapCreateBitmap.getHeight()), new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight()), paint);
+        recycleQuietly(bitmapExtractAlpha);
+        recycleQuietly(bitmapCreateBitmap);
         return bitmapCreateBitmap2;
     }
 
     public Bitmap updateShadow(Bitmap bitmap, float f) {
         float f2 = (this.strokeEnabled ? this.shadow_padding + this.strokeRadius : this.shadow_padding) * 2;
-        Bitmap bitmapCreateBitmap = Bitmap.createBitmap((int) ((this.width_f + f2) * f), (int) ((this.height_f + f2) * f), Bitmap.Config.ARGB_8888);
+        Bitmap bitmapCreateBitmap = Bitmap.createBitmap(Math.max(1, (int) ((this.width_f + f2) * f)), Math.max(1, (int) ((this.height_f + f2) * f)), Bitmap.Config.ARGB_8888);
         Bitmap bitmapExtractAlpha = bitmap.extractAlpha();
         Canvas canvas = new Canvas(bitmapCreateBitmap);
         canvas.save();
@@ -2669,25 +3092,31 @@ public class ShapeComponent extends AbstractComponent {
         Paint paint = new Paint();
         paint.setDither(true);
         paint.setAntiAlias(true);
-        paint.setMaskFilter(new BlurMaskFilter(Math.max(0.1f, this.shadow_radius * f), BlurMaskFilter.Blur.NORMAL));
-        canvas.drawBitmap(bitmapExtractAlpha, new Rect(0, 0, bitmapExtractAlpha.getWidth(), bitmapExtractAlpha.getHeight()), new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight()), paint);
+        paint.setFilterBitmap(true);
+        paint.setMaskFilter(new BlurMaskFilter(Math.min(100.0f, Math.max(0.1f, this.shadow_radius * f)), BlurMaskFilter.Blur.NORMAL));
+        float srcLogicalW = this.strokeEnabled ? this.width_f + (this.strokeRadius * 2) : this.width_f;
+        float srcLogicalH = this.strokeEnabled ? this.height_f + (this.strokeRadius * 2) : this.height_f;
+        canvas.drawBitmap(bitmapExtractAlpha, new Rect(0, 0, bitmapExtractAlpha.getWidth(), bitmapExtractAlpha.getHeight()), new RectF(0.0f, 0.0f, srcLogicalW * f, srcLogicalH * f), paint);
+        recycleQuietly(bitmapExtractAlpha);
         return bitmapCreateBitmap;
     }
 
     public Bitmap updateStroke(Bitmap bitmap, float f) {
         float f2 = this.width_f;
         int i = this.strokeRadius;
-        Bitmap bitmapCreateBitmap = Bitmap.createBitmap((int) ((f2 + (i * 2)) * f), (int) ((this.height_f + (i * 2)) * f), Bitmap.Config.ARGB_8888);
+        Bitmap bitmapCreateBitmap = Bitmap.createBitmap(Math.max(1, (int) ((f2 + (i * 2)) * f)), Math.max(1, (int) ((this.height_f + (i * 2)) * f)), Bitmap.Config.ARGB_8888);
         Bitmap bitmapExtractAlpha = bitmap.extractAlpha();
         Canvas canvas = new Canvas(bitmapCreateBitmap);
         canvas.save();
         Paint paint = new Paint();
         paint.setDither(true);
         paint.setAntiAlias(true);
+        paint.setFilterBitmap(true);
         int i2 = this.strokeRadius;
         canvas.translate(i2 * f, i2 * f);
         int i3 = 0;
-        canvas.drawBitmap(bitmapExtractAlpha, new Rect(0, 0, bitmapExtractAlpha.getWidth(), bitmapExtractAlpha.getHeight()), new Rect(0, 0, bitmap.getWidth(), bitmap.getHeight()), paint);
+        canvas.drawBitmap(bitmapExtractAlpha, new Rect(0, 0, bitmapExtractAlpha.getWidth(), bitmapExtractAlpha.getHeight()), new RectF(0.0f, 0.0f, this.width_f * f, this.height_f * f), paint);
+        recycleQuietly(bitmapExtractAlpha);
         int width = bitmapCreateBitmap.getWidth();
         int height = bitmapCreateBitmap.getHeight();
         int[] iArr = new int[width * height];
