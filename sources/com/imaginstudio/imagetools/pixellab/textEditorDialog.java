@@ -16,6 +16,7 @@ import android.widget.ImageButton;
 import android.widget.PopupMenu;
 import android.widget.Toast;
 import com.imaginstudio.imagetools.pixellab.malayalam.MalayalamFontConverter;
+import java.util.Locale;
 
 /* JADX INFO: loaded from: classes.dex */
 public class textEditorDialog extends AlertDialog {
@@ -26,7 +27,6 @@ public class textEditorDialog extends AlertDialog {
     private final String currentFontPath;
     EditText editArea;
     private final onTextChangedListener onTextChangedL;
-    boolean up;
 
     public interface onTextChangedListener {
         void onTextDone(String str);
@@ -38,7 +38,6 @@ public class textEditorDialog extends AlertDialog {
 
     public textEditorDialog(Context context, String str, String currentFontPath, onTextChangedListener ontextchangedlistener) {
         super(context);
-        this.up = false;
         this.currentFontPath = currentFontPath;
         this.onTextChangedL = ontextchangedlistener;
         View viewInflate = getLayoutInflater().inflate(R.layout.text_editor_dialog, (ViewGroup) null);
@@ -69,24 +68,13 @@ public class textEditorDialog extends AlertDialog {
         ((ImageButton) viewInflate.findViewById(R.id.Edit_text_switch)).setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.textEditorDialog.3
             @Override // android.view.View.OnClickListener
             public void onClick(View view) {
-                if (textEditorDialog.this.up) {
-                    int selectionStart = textEditorDialog.this.editArea.getSelectionStart();
-                    textEditorDialog.this.editArea.setText(textEditorDialog.this.editArea.getText().toString().toLowerCase());
-                    textEditorDialog.this.editArea.setSelection(selectionStart);
-                    textEditorDialog.this.up = false;
-                } else {
-                    int selectionStart2 = textEditorDialog.this.editArea.getSelectionStart();
-                    textEditorDialog.this.editArea.setText(textEditorDialog.this.editArea.getText().toString().toUpperCase());
-                    textEditorDialog.this.editArea.setSelection(selectionStart2);
-                    textEditorDialog.this.up = true;
-                }
+                textEditorDialog.this.cycleTextCase();
             }
         });
         imageButton.setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.textEditorDialog.4
             @Override // android.view.View.OnClickListener
             public void onClick(View view) {
                 textEditorDialog.this.editArea.getText().clear();
-                textEditorDialog.this.up = false;
             }
         });
         button2.setOnClickListener(new View.OnClickListener() { // from class: com.imaginstudio.imagetools.pixellab.textEditorDialog.5
@@ -110,6 +98,63 @@ public class textEditorDialog extends AlertDialog {
             ((InputMethodManager) getContext().getSystemService("input_method")).showSoftInput(this.editArea, 2);
         } catch (Exception unused) {
         }
+    }
+
+    private void cycleTextCase() {
+        Editable editable = this.editArea.getText();
+        if (editable == null || editable.length() == 0) {
+            return;
+        }
+        String current = editable.toString();
+        String upper = current.toUpperCase(Locale.ROOT);
+        String title = toTitleCase(current);
+        String result;
+        if (current.equals(upper)) {
+            result = upper.equals(title) ? current.toLowerCase(Locale.ROOT) : title;
+        } else if (current.equals(title)) {
+            result = current.toLowerCase(Locale.ROOT);
+        } else {
+            result = upper;
+        }
+        if (result.equals(current)) {
+            return;
+        }
+        int selStart = this.editArea.getSelectionStart();
+        int selEnd = this.editArea.getSelectionEnd();
+        boolean hasSelection = selStart >= 0 && selEnd >= 0 && selStart != selEnd;
+        editable.replace(0, editable.length(), result);
+        if (hasSelection) {
+            int start = Math.min(Math.min(selStart, selEnd), result.length());
+            int end = Math.min(Math.max(selStart, selEnd), result.length());
+            this.editArea.setSelection(start, end);
+        } else {
+            int cursor = Math.min(Math.max(selStart, 0), result.length());
+            this.editArea.setSelection(cursor);
+        }
+    }
+
+    private static String toTitleCase(String input) {
+        String lower = input.toLowerCase(Locale.ROOT);
+        StringBuilder sb = new StringBuilder(lower.length());
+        boolean capitalizeNext = true;
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
+            if (Character.isWhitespace(c)) {
+                sb.append(c);
+                capitalizeNext = true;
+            } else if (capitalizeNext && Character.isLetter(c)) {
+                sb.append(Character.toUpperCase(c));
+                capitalizeNext = false;
+            } else {
+                sb.append(c);
+                if (Character.isLetterOrDigit(c)) {
+                    capitalizeNext = false;
+                } else if (c != '\'' && c != '\u2019') {
+                    capitalizeNext = true;
+                }
+            }
+        }
+        return sb.toString();
     }
 
     private void showMalayalamMenu(View anchor) {
